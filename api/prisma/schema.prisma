@@ -9,19 +9,23 @@ datasource db {
 
 // Dinheiro é armazenado em centavos (Int) para evitar erro de arredondamento.
 model User {
-  id           String    @id @default(cuid())
-  name         String
-  email        String    @unique
-  passwordHash String
-  role         String    @default("CLIENT")
-  cpf          String?   @unique
-  gender       String?
-  birthDate    DateTime?
-  phoneType    String?
-  phoneArea    String?
-  phoneNumber  String?
-  active       Boolean   @default(true)
-  createdAt    DateTime  @default(now())
+  id                String    @id @default(cuid())
+  code              String    @unique
+  name              String
+  email             String    @unique
+  passwordHash      String
+  role              String    @default("CLIENT")
+  cpf               String?   @unique
+  gender            String?
+  birthDate         DateTime?
+  phoneType         String?
+  phoneArea         String?
+  phoneNumber       String?
+  ranking           Int       @default(0)
+  active            Boolean   @default(true)
+  inactivatedAt     DateTime?
+  inactivatedReason String?
+  createdAt         DateTime  @default(now())
 
   addresses Address[]
   cards     Card[]
@@ -74,6 +78,7 @@ model Address {
   id            String   @id @default(cuid())
   userId        String
   label         String
+  type          String   @default("ENTREGA") // RESIDENCIAL | COBRANCA | ENTREGA
   residenceType String
   streetType    String
   street        String
@@ -85,7 +90,9 @@ model Address {
   country       String
   notes         String?
   createdAt     DateTime @default(now())
-  user          User     @relation(fields: [userId], references: [id])
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Brand {
@@ -101,9 +108,12 @@ model Card {
   brandId     String
   last4       String
   printedName String
+  preferred   Boolean  @default(false)
   createdAt   DateTime @default(now())
-  user        User     @relation(fields: [userId], references: [id])
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   brand       Brand    @relation(fields: [brandId], references: [id])
+
+  @@index([userId])
 }
 
 model Coupon {
@@ -117,7 +127,7 @@ model Coupon {
   usedAt     DateTime?
   createdAt  DateTime  @default(now())
 
-  owner              User?          @relation("CouponOwner", fields: [ownerId], references: [id])
+  owner              User?          @relation("CouponOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   usages             CouponUsage[]
   generatedByOrderId String?        @unique
   generatedByOrder   Order?         @relation("GeneratedExchangeCoupon", fields: [generatedByOrderId], references: [id])
@@ -128,7 +138,7 @@ model Cart {
   userId    String     @unique
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
-  user      User       @relation(fields: [userId], references: [id])
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   items     CartItem[]
 }
 
@@ -217,5 +227,5 @@ model AuditLog {
   before    String?
   after     String?
   createdAt DateTime @default(now())
-  user      User?    @relation(fields: [userId], references: [id])
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 }

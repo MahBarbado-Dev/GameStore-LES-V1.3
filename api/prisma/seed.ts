@@ -53,49 +53,100 @@ async function main() {
   const clientPassword = await bcrypt.hash('Senha@123', 10);
   const adminPassword = await bcrypt.hash('Admin@123', 10);
 
-  const client = await prisma.user.create({
-    data: {
-      name: 'Cliente Demo',
-      email: 'cliente@demo.com',
-      passwordHash: clientPassword,
-      role: 'CLIENT',
-      cpf: '12345678909',
-      gender: 'Não informado',
-      birthDate: new Date('1995-04-12'),
-      phoneType: 'Celular',
-      phoneArea: '11',
-      phoneNumber: '999999999',
-    },
-  });
+  type SeedAddress = {
+    label: string;
+    type: 'RESIDENCIAL' | 'COBRANCA' | 'ENTREGA';
+    residenceType: string;
+    streetType: string;
+    street: string;
+    number: string;
+    neighborhood: string;
+    zipCode: string;
+    city: string;
+    state: string;
+    country: string;
+    notes?: string;
+  };
 
-  await prisma.user.create({
-    data: {
-      name: 'Admin Master',
-      email: 'admin@demo.com',
-      passwordHash: adminPassword,
-      role: 'ADMIN',
-      cpf: '98765432100',
-    },
-  });
-
-  await prisma.address.createMany({
-    data: [
-      {
-        userId: client.id,
-        label: 'Casa',
-        residenceType: 'Casa',
-        streetType: 'Rua',
-        street: 'Rua das Palmeiras',
-        number: '120',
-        neighborhood: 'Jardim Paulista',
-        zipCode: '01415-000',
-        city: 'São Paulo',
-        state: 'SP',
-        country: 'Brasil',
+  async function createClient(input: {
+    code: string;
+    name: string;
+    email: string;
+    cpf: string;
+    gender: string;
+    birthDate: string;
+    phoneArea: string;
+    phoneNumber: string;
+    ranking: number;
+    active?: boolean;
+    inactivatedAt?: Date;
+    inactivatedReason?: string;
+    addresses: SeedAddress[];
+  }) {
+    const user = await prisma.user.create({
+      data: {
+        code: input.code,
+        name: input.name,
+        email: input.email,
+        passwordHash: clientPassword,
+        role: 'CLIENT',
+        cpf: input.cpf,
+        gender: input.gender,
+        birthDate: new Date(`${input.birthDate}T00:00:00.000Z`),
+        phoneType: 'Celular',
+        phoneArea: input.phoneArea,
+        phoneNumber: input.phoneNumber,
+        ranking: input.ranking,
+        active: input.active ?? true,
+        inactivatedAt: input.inactivatedAt ?? null,
+        inactivatedReason: input.inactivatedReason ?? null,
       },
+    });
+    await prisma.address.createMany({
+      data: input.addresses.map((address) => ({ ...address, userId: user.id })),
+    });
+    return user;
+  }
+
+  function addressSet(base: Omit<SeedAddress, 'label' | 'type'>): SeedAddress[] {
+    return [
+      { ...base, label: 'Residencial', type: 'RESIDENCIAL' },
+      { ...base, label: 'Cobrança', type: 'COBRANCA' },
+      { ...base, label: 'Entrega', type: 'ENTREGA' },
+    ];
+  }
+
+  const demoAddress: SeedAddress = {
+    label: 'Casa',
+    type: 'ENTREGA',
+    residenceType: 'Casa',
+    streetType: 'Rua',
+    street: 'Rua das Palmeiras',
+    number: '120',
+    neighborhood: 'Jardim Paulista',
+    zipCode: '01415-000',
+    city: 'São Paulo',
+    state: 'SP',
+    country: 'Brasil',
+  };
+
+  const client = await createClient({
+    code: 'CLI-0001',
+    name: 'Cliente Demo',
+    email: 'cliente@demo.com',
+    cpf: '12345678909',
+    gender: 'Prefiro não informar',
+    birthDate: '1995-04-12',
+    phoneArea: '11',
+    phoneNumber: '999999999',
+    ranking: 75,
+    addresses: [
+      demoAddress,
+      { ...demoAddress, label: 'Residencial', type: 'RESIDENCIAL' },
+      { ...demoAddress, label: 'Cobrança', type: 'COBRANCA' },
       {
-        userId: client.id,
         label: 'Trabalho',
+        type: 'ENTREGA',
         residenceType: 'Apartamento',
         streetType: 'Avenida',
         street: 'Avenida Paulista',
@@ -110,13 +161,131 @@ async function main() {
     ],
   });
 
+  await prisma.user.create({
+    data: {
+      code: 'ADM-0001',
+      name: 'Admin Master',
+      email: 'admin@demo.com',
+      passwordHash: adminPassword,
+      role: 'ADMIN',
+      cpf: '98765432100',
+    },
+  });
+
   const visa = brands.find((b) => b.name === 'Visa')!;
   const mastercard = brands.find((b) => b.name === 'Mastercard')!;
+  const elo = brands.find((b) => b.name === 'Elo')!;
+  const hipercard = brands.find((b) => b.name === 'Hipercard')!;
   await prisma.card.createMany({
     data: [
-      { userId: client.id, label: 'Visa final 4242', brandId: visa.id, last4: '4242', printedName: 'CLIENTE DEMO' },
-      { userId: client.id, label: 'Mastercard final 4444', brandId: mastercard.id, last4: '4444', printedName: 'CLIENTE DEMO' },
+      {
+        userId: client.id,
+        label: 'Visa final 4242',
+        brandId: visa.id,
+        last4: '4242',
+        printedName: 'CLIENTE DEMO',
+        preferred: true,
+      },
+      {
+        userId: client.id,
+        label: 'Mastercard final 4444',
+        brandId: mastercard.id,
+        last4: '4444',
+        printedName: 'CLIENTE DEMO',
+      },
     ],
+  });
+
+  const ana = await createClient({
+    code: 'CLI-0002',
+    name: 'Ana Paula Souza',
+    email: 'ana.souza@demo.com',
+    cpf: '52998224725',
+    gender: 'Feminino',
+    birthDate: '1992-08-20',
+    phoneArea: '21',
+    phoneNumber: '988887777',
+    ranking: 40,
+    addresses: addressSet({
+      residenceType: 'Apartamento',
+      streetType: 'Rua',
+      street: 'Rua das Acácias',
+      number: '55',
+      neighborhood: 'Botafogo',
+      zipCode: '22250-040',
+      city: 'Rio de Janeiro',
+      state: 'RJ',
+      country: 'Brasil',
+    }),
+  });
+  await prisma.card.create({
+    data: {
+      userId: ana.id,
+      label: 'Elo final 3030',
+      brandId: elo.id,
+      last4: '3030',
+      printedName: 'ANA PAULA SOUZA',
+      preferred: true,
+    },
+  });
+
+  await createClient({
+    code: 'CLI-0003',
+    name: 'Bruno Lima',
+    email: 'bruno.lima@demo.com',
+    cpf: '39053344705',
+    gender: 'Masculino',
+    birthDate: '1988-02-03',
+    phoneArea: '31',
+    phoneNumber: '977776666',
+    ranking: 10,
+    active: false,
+    inactivatedAt: new Date('2026-09-15T14:00:00.000Z'),
+    inactivatedReason: 'Solicitou o encerramento da conta.',
+    addresses: addressSet({
+      residenceType: 'Casa',
+      streetType: 'Rua',
+      street: 'Rua da Bahia',
+      number: '900',
+      neighborhood: 'Centro',
+      zipCode: '30160-011',
+      city: 'Belo Horizonte',
+      state: 'MG',
+      country: 'Brasil',
+    }),
+  });
+
+  const carla = await createClient({
+    code: 'CLI-0004',
+    name: 'Carla Mendes',
+    email: 'carla.mendes@demo.com',
+    cpf: '11144477735',
+    gender: 'Feminino',
+    birthDate: '1999-11-30',
+    phoneArea: '41',
+    phoneNumber: '966665555',
+    ranking: 95,
+    addresses: addressSet({
+      residenceType: 'Apartamento',
+      streetType: 'Rua',
+      street: 'Rua XV de Novembro',
+      number: '200',
+      neighborhood: 'Centro',
+      zipCode: '80020-310',
+      city: 'Curitiba',
+      state: 'PR',
+      country: 'Brasil',
+    }),
+  });
+  await prisma.card.create({
+    data: {
+      userId: carla.id,
+      label: 'Hipercard final 6060',
+      brandId: hipercard.id,
+      last4: '6060',
+      printedName: 'CARLA MENDES',
+      preferred: true,
+    },
   });
 
   await prisma.coupon.createMany({
@@ -161,6 +330,8 @@ async function main() {
   console.log(`Seed concluído: ${products.length} jogos, ${platforms.length} plataformas, 8 cupons.`);
   console.log('Cliente: cliente@demo.com / Senha@123');
   console.log('Admin: admin@demo.com / Admin@123');
+  console.log('Outros clientes: ana.souza@demo.com e carla.mendes@demo.com / Senha@123');
+  console.log('Cliente inativo para demonstração: bruno.lima@demo.com');
 }
 
 main()

@@ -85,8 +85,9 @@ export function Checkout() {
     api<ProfileData>('/profile')
       .then((data) => {
         setProfile(data);
-        if (data.addresses.length > 0) {
-          setSelectedAddressId(data.addresses[0].id);
+        const deliveryAddresses = data.addresses.filter((address) => address.type === 'ENTREGA');
+        if (deliveryAddresses.length > 0) {
+          setSelectedAddressId(deliveryAddresses[0].id);
           setAddressMode('saved');
         } else {
           setAddressMode('new');
@@ -331,6 +332,8 @@ export function Checkout() {
     return <p className="muted">{profileError ?? 'Carregando dados do checkout…'}</p>;
   }
 
+  const deliveryAddresses = profile.addresses.filter((address) => address.type === 'ENTREGA');
+
   return (
     <section>
       <div className="page-heading">
@@ -357,7 +360,7 @@ export function Checkout() {
             </header>
 
             <div className="choice-list">
-              {profile.addresses.map((address) => (
+              {deliveryAddresses.map((address) => (
                 <label
                   key={address.id}
                   className={`choice ${addressMode === 'saved' && selectedAddressId === address.id ? 'is-selected' : ''}`}

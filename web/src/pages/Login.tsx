@@ -36,6 +36,12 @@ export function Login() {
     setError(null);
   }
 
+  function fillAdminDemo() {
+    setEmail('admin@demo.com');
+    setPassword('Admin@123');
+    setError(null);
+  }
+
   return (
     <div className="login-page">
       <section className="login-hero">
@@ -104,6 +110,21 @@ export function Login() {
           </div>
           <button type="button" className="btn btn--ghost btn--sm" onClick={fillDemo}>
             Preencher
+          </button>
+        </div>
+
+        <div className="demo-box">
+          <div>
+            <strong>Conta administrativa</strong>
+            <span>admin@demo.com · Admin@123</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={fillAdminDemo}
+            data-testid="login-fill-admin"
+          >
+            Usar administrador
           </button>
         </div>
       </section>

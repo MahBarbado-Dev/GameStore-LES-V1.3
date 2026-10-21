@@ -35,7 +35,14 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     const user = await prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user || !user.active) throw new ApiError(401, 'Usuário inativo ou inexistente.');
 
-    req.user = { id: user.id, name: user.name, email: user.email, role: user.role };
+    req.user = {
+      id: user.id,
+      code: user.code,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      ranking: user.ranking,
+    };
     next();
   } catch (error) {
     if (error instanceof ApiError) {
@@ -54,6 +61,20 @@ export function requireAdmin(req: Request, _res: Response, next: NextFunction) {
   next();
 }
 
-export function publicUser(user: { id: string; name: string; email: string; role: string }) {
-  return { id: user.id, name: user.name, email: user.email, role: user.role };
+export function publicUser(user: {
+  id: string;
+  code: string;
+  name: string;
+  email: string;
+  role: string;
+  ranking: number;
+}) {
+  return {
+    id: user.id,
+    code: user.code,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    ranking: user.ranking,
+  };
 }

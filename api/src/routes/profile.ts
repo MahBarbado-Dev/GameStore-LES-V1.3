@@ -1,12 +1,19 @@
 import { Router } from 'express';
+import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { audit } from '../audit';
 import { prisma } from '../prisma';
 import { ApiError } from '../errors';
 import { validateNewCard } from '../services/orders';
-import { addressBaseSchema, cardBaseSchema } from '../validation';
+import { addressBaseSchema, cardBaseSchema, ownPasswordChangeSchema } from '../validation';
 
 export const profileRouter = Router();
+
+const ADDRESS_TYPE_REQUIRED: Record<string, string> = {
+  RESIDENCIAL: 'residencial',
+  COBRANCA: 'de cobrança',
+  ENTREGA: 'de entrega',
+};
 
 const addressSchema = addressBaseSchema.extend({
   label: z.string().trim().min(2, 'Informe um nome curto para o endereço.').max(40),
@@ -19,9 +26,14 @@ const cardSchema = cardBaseSchema.extend({
 profileRouter.get('/', async (req, res) => {
   const userId = req.user!.id;
 
-  const [addresses, cards, coupons, brands] = await Promise.all([
+  const [user, addresses, cards, coupons, brands] = await Promise.all([
+    prisma.user.findUniqueOrThrow({ where: { id: userId } }),
     prisma.address.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } }),
-    prisma.card.findMany({ where: { userId }, include: { brand: true }, orderBy: { createdAt: 'asc' } }),
+    prisma.card.findMany({
+      where: { userId },
+      include: { brand: true },
+      orderBy: [{ preferred: 'desc' }, { createdAt: 'asc' }],
+    }),
     prisma.coupon.findMany({
       where: {
         status: 'DISPONIVEL',
@@ -33,6 +45,19 @@ profileRouter.get('/', async (req, res) => {
   ]);
 
   res.json({
+    client: {
+      code: user.code,
+      name: user.name,
+      email: user.email,
+      cpf: user.cpf,
+      gender: user.gender,
+      birthDate: user.birthDate,
+      phoneType: user.phoneType,
+      phoneArea: user.phoneArea,
+      phoneNumber: user.phoneNumber,
+      ranking: user.ranking,
+      createdAt: user.createdAt,
+    },
     addresses,
     cards: cards.map((card) => ({
       id: card.id,
@@ -41,6 +66,7 @@ profileRouter.get('/', async (req, res) => {
       brandName: card.brand.name,
       last4: card.last4,
       printedName: card.printedName,
+      preferred: card.preferred,
     })),
     coupons: coupons.map((coupon) => ({
       id: coupon.id,
@@ -57,7 +83,7 @@ profileRouter.post('/addresses', async (req, res) => {
   const userId = req.user!.id;
   const data = addressSchema.parse(req.body);
   const created = await prisma.address.create({
-    data: { ...data, notes: data.notes || null, userId },
+    data: { ...data, notes: data.notes || null, type: 'ENTREGA', userId },
   });
   await audit(prisma, {
     userId,
@@ -81,6 +107,7 @@ profileRouter.post('/cards', async (req, res) => {
 
   // O número completo e o CVV são validados e descartados; guardamos só a
   // bandeira, o nome impresso e os 4 últimos dígitos.
+  const cardCount = await prisma.card.count({ where: { userId } });
   const created = await prisma.card.create({
     data: {
       userId,
@@ -88,6 +115,7 @@ profileRouter.post('/cards', async (req, res) => {
       brandId: brand.id,
       last4,
       printedName: data.printedName.trim().toUpperCase(),
+      preferred: cardCount === 0,
     },
   });
   await audit(prisma, {
@@ -105,6 +133,7 @@ profileRouter.post('/cards', async (req, res) => {
       brandName: brand.name,
       last4: created.last4,
       printedName: created.printedName,
+      preferred: created.preferred,
     },
   });
 });
@@ -114,10 +143,44 @@ profileRouter.get('/brands', async (_req, res) => {
   res.json({ brands: brands.map((brand) => ({ id: brand.id, name: brand.name })) });
 });
 
+profileRouter.post('/password', async (req, res) => {
+  const userId = req.user!.id;
+  const data = ownPasswordChangeSchema.parse(req.body);
+
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!(await bcrypt.compare(data.currentPassword, user.passwordHash))) {
+    throw new ApiError(400, 'Senha atual incorreta.');
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash: await bcrypt.hash(data.password, 10) },
+  });
+
+  await audit(prisma, {
+    userId,
+    action: 'PASSWORD_CHANGED',
+    entity: 'User',
+    entityId: userId,
+    after: { passwordChanged: true, changedAt: new Date() },
+  });
+
+  res.status(204).end();
+});
+
 profileRouter.delete('/addresses/:id', async (req, res) => {
   const userId = req.user!.id;
   const address = await prisma.address.findUnique({ where: { id: req.params.id } });
   if (!address || address.userId !== userId) throw new ApiError(404, 'Endereço não encontrado.');
+
+  const sameType = await prisma.address.count({ where: { userId, type: address.type } });
+  if (sameType <= 1) {
+    throw new ApiError(
+      409,
+      `Mantenha pelo menos um endereço ${ADDRESS_TYPE_REQUIRED[address.type] ?? 'de cada tipo'}.`,
+    );
+  }
+
   await prisma.address.delete({ where: { id: address.id } });
   await audit(prisma, {
     userId,

@@ -4,7 +4,7 @@ import { api } from '../api';
 import { useAuth } from '../AuthContext';
 import { useCart } from '../CartContext';
 import type { Platform } from '../types';
-import { CartIcon, GamepadIcon, UserIcon } from './Icons';
+import { CartIcon, GamepadIcon, UserIcon, UsersIcon } from './Icons';
 
 export function Layout() {
   const { user, logout } = useAuth();
@@ -47,6 +47,21 @@ export function Layout() {
             <UserIcon size={18} /> Perfil
           </NavLink>
         </nav>
+
+        {user?.role === 'ADMIN' && (
+          <>
+            <p className="sidebar__label">Administração</p>
+            <nav className="sidebar__nav">
+              <NavLink
+                to="/admin/clientes"
+                className={({ isActive }) => (isActive ? 'is-active' : '')}
+                data-testid="admin-nav-clients"
+              >
+                <UsersIcon size={18} /> Clientes
+              </NavLink>
+            </nav>
+          </>
+        )}
 
         <p className="sidebar__label">Plataformas</p>
         <nav className="sidebar__nav sidebar__nav--platforms">

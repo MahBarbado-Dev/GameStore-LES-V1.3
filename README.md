@@ -2,7 +2,10 @@
 
 Projeto da disciplina **Laboratório de Engenharia de Software — 2º semestre de 2026**.
 
-Entrega atual: **Criação de Pedido** — carrinho, checkout, frete, cupons e registro do pedido com status `EM PROCESSAMENTO`.
+Entregas implementadas:
+
+- **Etapa 1 — Criação de Pedido:** carrinho, checkout, frete, cupons e registro do pedido com status `EM PROCESSAMENTO`.
+- **Etapa 2 — CRUD de Cliente:** cadastrar, consultar, alterar, inativar e excluir clientes, com área administrativa e perfil do cliente.
 
 O domínio foi adaptado da DRS de livraria para uma loja de jogos: livros → jogos, categorias → plataformas, grupo de precificação → preço já cadastrado no produto.
 
@@ -10,7 +13,7 @@ O domínio foi adaptado da DRS de livraria para uma loja de jogos: livros → jo
 
 - **API:** Node.js 24, TypeScript, Express 5, Prisma 6 + SQLite
 - **Web:** React 19, Vite 7, React Router 7
-- **Testes:** Playwright (7 cenários do script de demonstração)
+- **Testes:** Playwright (7 cenários da Etapa 1, mantidos como regressão)
 - Valores monetários em **centavos** (`Int`) para evitar erros de arredondamento
 - Autenticação com JWT em cookie `httpOnly`
 - Senhas com bcrypt; cartão persistido apenas com bandeira, nome impresso e últimos 4 dígitos (número completo e CVV não são gravados)
@@ -87,12 +90,15 @@ Atenção: `npm run test:e2e` **recria o banco**, apagando pedidos e dados criad
 
 ### Contas de demonstração
 
-| Perfil  | E-mail             | Senha      |
-| ------- | ------------------ | ---------- |
-| Cliente | `cliente@demo.com` | `Senha@123` |
-| Admin   | `admin@demo.com`   | `Admin@123` |
+| Código   | Perfil                                      | E-mail                 | Senha       | Situação              |
+| -------- | ------------------------------------------- | ---------------------- | ----------- | --------------------- |
+| CLI-0001 | Cliente demo (4 endereços, 2 cartões)       | `cliente@demo.com`     | `Senha@123` | Ativo                 |
+| CLI-0002 | Ana Souza                                   | `ana.souza@demo.com`   | `Senha@123` | Ativo                 |
+| CLI-0003 | Bruno Lima                                  | `bruno.lima@demo.com`  | `Senha@123` | Inativo (login bloqueado) |
+| CLI-0004 | Carla Mendes                                | `carla.mendes@demo.com` | `Senha@123` | Ativo                 |
+| ADM-0001 | Administrador                               | `admin@demo.com`       | `Admin@123` | Ativo                 |
 
-O seed cria 24 jogos (8 por plataforma), sendo 3 sem estoque, dois endereços, dois cartões e oito cupons para o cliente demo.
+O seed cria 24 jogos (8 por plataforma, sendo 3 sem estoque), cinco usuários, endereços residenciais/de cobrança/de entrega, cartões e oito cupons. O Bruno serve para demonstrar o bloqueio de login de cliente inativo. Para demonstrar a consulta de transações (RF0025), finalize uma compra com qualquer cliente e abra o dossiê dele na área administrativa.
 
 ### Problemas comuns
 
@@ -100,7 +106,7 @@ O seed cria 24 jogos (8 por plataforma), sendo 3 sem estoque, dois endereços, d
 - **Versão do Node:** confira com `node -v` (precisa ser 20.19 ou superior).
 - **Prisma desatualizado após trocar de branch:** rode `npm run prisma:generate -w api`.
 
-## Escopo entregue nesta etapa
+## Etapa 1 — Criação de Pedido
 
 | Requisito | Implementação |
 | --------- | ------------- |
@@ -141,7 +147,43 @@ Acrescenta-se **R$ 2,50 por item** (a soma das quantidades). Exemplo: 2 itens pa
 - Se os cupons superarem o total, a diferença vira um cupom de troca `TROCA-PED-...` disponível no perfil (**RN0036 / RF0045**).
 - Não é possível finalizar com valor faltando ou sobrando nos cartões.
 
-## Testes automatizados
+## Etapa 2 — CRUD de Cliente
+
+A área administrativa fica em **http://localhost:5173/admin/clientes** e exige um usuário `ADMIN` (veja as contas de demonstração acima). O perfil do próprio cliente continua em `/profile`. As rotas `/api/admin/clients` respondem **403** para clientes comuns e **401** para clientes inativos.
+
+### Operações
+
+| Operação | Como demonstrar | Requisitos |
+| -------- | --------------- | ---------- |
+| **Cadastrar** | Admin → Clientes → **Novo cliente**. Informe dados pessoais, senha e confirmação, endereços residencial/cobrança/entrega e, opcionalmente, um cartão. | RF0021, RN0021–RN0027, RNF0031–RNF0033, RNF0035 |
+| **Consultar** | Busque por nome, e-mail, código, CPF ou telefone; filtre por situação e ordene por nome, cadastro recente ou ranking. Clique em um cliente para abrir o dossiê. | RF0024, RF0025 |
+| **Alterar** | No dossiê, edite os dados pessoais ou use os painéis de endereços e cartões. Cada endereço pode ser incluído, editado ou removido de forma independente, e o cartão preferencial pode ser trocado. | RF0022, RF0026, RF0027, RNF0034 |
+| **Alterar senha** | O cliente troca apenas a senha em `/profile`; o administrador pode redefinir a senha no dossiê, sem alterar os demais dados. | RF0028, RNF0031–RNF0033 |
+| **Inativar** | No dossiê, clique em **Inativar** e informe o motivo (opcional). O histórico é preservado e o login é bloqueado imediatamente, inclusive para sessões já abertas. **Reativar** reverte a situação. | RF0023 |
+| **Excluir** | Clique em **Excluir**. A exclusão física só é permitida quando o cliente não possui pedidos; com histórico, a API responde **409** e orienta a usar a inativação. | Distinção inativação × exclusão |
+
+### Regras e validações
+
+- **Código único:** cada cliente recebe `CLI-0001`, `CLI-0002`... (`RNF0035`); o administrador recebe `ADM-0001`.
+- **Dados obrigatórios** (`RN0026`): gênero, nome, data de nascimento, CPF, telefone (tipo + DDD + número), e-mail, senha e endereço residencial.
+- **CPF e e-mail únicos**, com validação dos dígitos verificadores do CPF.
+- **Ranking** (`RN0027`): número inteiro maior ou igual a zero.
+- **Endereços tipados** (`RN0021`, `RN0022`): todo cliente mantém pelo menos um endereço residencial, um de cobrança e um de entrega. Remover ou mudar o tipo do último endereço de um tipo é bloqueado.
+- **Composição do endereço** (`RN0023`): tipo de residência, tipo de logradouro, logradouro, número, bairro, CEP, cidade, estado e país são obrigatórios; observações são opcionais.
+- **Cartões** (`RN0024`, `RN0025`, `RF0027`): número, nome impresso, bandeira cadastrada e código de segurança são validados; apenas bandeira, nome impresso, últimos 4 dígitos e apelido são gravados. Sempre existe um cartão preferencial.
+- **Senha forte** (`RNF0031`): mínimo de 8 caracteres, com maiúscula, minúscula e símbolo; confirmação obrigatória (`RNF0032`) e hash bcrypt (`RNF0033`).
+- **Auditoria** (`RNF0012`): criação, alteração, troca/redefinição de senha, inativação, reativação, exclusão e mudanças de endereço/cartão geram `AuditLog` com autor, data/hora e valores anterior/novo. O dossiê exibe essa linha do tempo.
+- **Entrega × cobrança:** o checkout lista apenas endereços do tipo **Entrega**; os demais continuam disponíveis no perfil e no cadastro administrativo.
+
+### Consulta de transações (RF0025)
+
+O dossiê do cliente reúne os pedidos já realizados, com número, data, valor, status e detalhamento. Também mostra os totais de pedidos, valor gasto e cupons disponíveis. Para popular o histórico, finalize uma compra pela loja com o cliente; o pedido passa a aparecer no dossiê e na aba “Meus pedidos”.
+
+### Observação sobre testes
+
+Conforme orientação registrada para esta entrega, a Etapa 2 **não adiciona novos testes automatizados**. A suíte Playwright da Etapa 1 foi mantida como teste de regressão e continua com **7/7 cenários aprovados** após a implementação do CRUD de Cliente.
+
+## Testes automatizados da Etapa 1
 
 ```bash
 npm run test:e2e
@@ -166,12 +208,12 @@ O relatório HTML é gerado em `playwright-report/` (abra com `npx playwright sh
 ```
 api/
   prisma/            schema, migrations e seed
-  src/routes/        auth, catálogo, perfil, carrinho, checkout e pedidos
-  src/services/      regras de frete, cupons, carrinho e criação do pedido
+  src/routes/        auth, catálogo, perfil, carrinho, checkout, pedidos e adminClients
+  src/services/      frete, cupons, carrinho, pedidos e clientes
 web/
-  src/pages/         login, catálogo, carrinho, checkout, pedidos e perfil
-  src/components/    layout, capas, status e ícones
-tests/               cenários Playwright e helpers
+  src/pages/         login, catálogo, carrinho, checkout, pedidos, perfil e admin/
+  src/components/    layout, capas, status, ícones, AdminRoute e AddressFields
+tests/               cenários Playwright da Etapa 1 e helpers
 ```
 
 ## Publicar no Git
@@ -185,7 +227,7 @@ O `.gitignore` já exclui `node_modules/`, `dist/`, bancos SQLite (`*.db`), arqu
 git init
 git add .
 git status        # confirme que api/.env, api/prisma/dev.db e node_modules NÃO aparecem
-git commit -m "Entrega da etapa de criação de pedido"
+git commit -m "Entrega das etapas de criação de pedido e CRUD de cliente"
 git branch -M main
 git remote add origin <URL_DO_REPOSITORIO>
 git push -u origin main
@@ -201,6 +243,6 @@ Se o repositório remoto já tiver conteúdo, rode `git pull --rebase origin mai
 
 ## Fora do escopo desta etapa
 
-Validação do pagamento pela operadora, mudança de status após `EM PROCESSAMENTO`, baixa e reentrada de estoque, bloqueio/expiração de itens do carrinho, processo de troca, CRUD administrativo e os gráficos gerenciais. Esses itens pertencem às próximas entregas da disciplina.
+Validação do pagamento pela operadora, mudança de status após `EM PROCESSAMENTO`, baixa e reentrada de estoque, bloqueio/expiração de itens do carrinho, processo de troca, demais CRUDs administrativos (catálogo e cupons) e os gráficos gerenciais. Esses itens pertencem às próximas entregas da disciplina.
 
 Para migrar para PostgreSQL basta trocar o `provider` no `schema.prisma` e recriar as migrations; o código de negócio não depende do SQLite.

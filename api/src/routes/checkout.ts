@@ -26,6 +26,9 @@ checkoutRouter.post('/quote', async (req, res) => {
   if (body.addressId) {
     const address = await prisma.address.findUnique({ where: { id: body.addressId } });
     if (!address || address.userId !== userId) throw new ApiError(404, 'Endereço não encontrado.');
+    if (address.type !== 'ENTREGA') {
+      throw new ApiError(400, 'Selecione um endereço de entrega para calcular o frete.');
+    }
     state = address.state;
   } else if (body.state) {
     const parsed = ufSchema.safeParse(body.state);

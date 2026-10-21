@@ -1,8 +1,10 @@
 export type User = {
   id: string;
+  code: string;
   name: string;
   email: string;
   role: string;
+  ranking: number;
 };
 
 export type Platform = {
@@ -46,9 +48,12 @@ export type Cart = {
   hasIssues: boolean;
 };
 
+export type AddressType = 'RESIDENCIAL' | 'COBRANCA' | 'ENTREGA';
+
 export type Address = {
   id: string;
   label: string;
+  type: AddressType;
   residenceType: string;
   streetType: string;
   street: string;
@@ -68,6 +73,7 @@ export type CardInfo = {
   brandName: string;
   last4: string;
   printedName: string;
+  preferred: boolean;
 };
 
 export type Coupon = {
@@ -78,7 +84,22 @@ export type Coupon = {
   expiresAt?: string | null;
 };
 
+export type ProfileClient = {
+  code: string;
+  name: string;
+  email: string;
+  cpf: string | null;
+  gender: string | null;
+  birthDate: string | null;
+  phoneType: string | null;
+  phoneArea: string | null;
+  phoneNumber: string | null;
+  ranking: number;
+  createdAt: string;
+};
+
 export type ProfileData = {
+  client: ProfileClient;
   addresses: Address[];
   cards: CardInfo[];
   coupons: Coupon[];
@@ -142,4 +163,84 @@ export type OrderSummary = {
   totalCents: number;
   itemCount: number;
   titles: string[];
+};
+
+export type AdminClientSummary = {
+  id: string;
+  code: string;
+  name: string;
+  email: string;
+  cpf: string | null;
+  phoneType: string | null;
+  phoneArea: string | null;
+  phoneNumber: string | null;
+  ranking: number;
+  active: boolean;
+  inactivatedAt: string | null;
+  inactivatedReason: string | null;
+  createdAt: string;
+  city: string | null;
+  state: string | null;
+  orderCount: number;
+};
+
+export type AdminAddress = Address & { createdAt: string };
+
+export type AdminCard = CardInfo & { createdAt: string };
+
+export type AdminClientOrder = {
+  id: string;
+  number: string;
+  status: string;
+  createdAt: string;
+  totalCents: number;
+  itemCount: number;
+  titles: string[];
+};
+
+export type AdminCoupon = {
+  id: string;
+  code: string;
+  type: string;
+  valueCents: number;
+  status: string;
+  expiresAt: string | null;
+  createdAt: string;
+};
+
+export type AdminAuditLog = {
+  id: string;
+  action: string;
+  actorName: string;
+  before: unknown;
+  after: unknown;
+  createdAt: string;
+};
+
+export type AdminClientDetail = {
+  id: string;
+  code: string;
+  name: string;
+  email: string;
+  cpf: string | null;
+  gender: string | null;
+  birthDate: string | null;
+  phoneType: string | null;
+  phoneArea: string | null;
+  phoneNumber: string | null;
+  ranking: number;
+  active: boolean;
+  inactivatedAt: string | null;
+  inactivatedReason: string | null;
+  createdAt: string;
+  addresses: AdminAddress[];
+  cards: AdminCard[];
+  coupons: AdminCoupon[];
+  orders: AdminClientOrder[];
+  stats: {
+    orderCount: number;
+    totalSpentCents: number;
+    availableCoupons: number;
+  };
+  auditLogs: AdminAuditLog[];
 };

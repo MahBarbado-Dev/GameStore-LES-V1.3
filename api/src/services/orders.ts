@@ -99,6 +99,9 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
       if (!address || address.userId !== userId) {
         throw new ApiError(404, 'Endereço de entrega não encontrado.');
       }
+      if (address.type !== 'ENTREGA') {
+        throw new ApiError(400, 'Selecione um endereço de entrega para finalizar a compra.');
+      }
       addressSnapshot = {
         residenceType: address.residenceType,
         streetType: address.streetType,
@@ -121,6 +124,7 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
           data: {
             userId,
             label: input.newAddress.label!.trim(),
+            type: 'ENTREGA',
             residenceType: input.newAddress.residenceType,
             streetType: input.newAddress.streetType,
             street: input.newAddress.street,
