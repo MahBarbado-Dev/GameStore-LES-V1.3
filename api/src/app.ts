@@ -1,0 +1,32 @@
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import { requireAuth } from './auth';
+import { errorHandler } from './errors';
+import { authRouter } from './routes/auth';
+import { catalogRouter } from './routes/catalog';
+import { profileRouter } from './routes/profile';
+import { cartRouter } from './routes/cart';
+import { checkoutRouter } from './routes/checkout';
+import { ordersRouter } from './routes/orders';
+
+export const app = express();
+
+app.use(express.json());
+app.use(cookieParser());
+
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok' });
+});
+
+app.use('/api/auth', authRouter);
+app.use('/api/catalog', catalogRouter);
+app.use('/api/profile', requireAuth, profileRouter);
+app.use('/api/cart', requireAuth, cartRouter);
+app.use('/api/checkout', requireAuth, checkoutRouter);
+app.use('/api/orders', requireAuth, ordersRouter);
+
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'Rota não encontrada.' });
+});
+
+app.use(errorHandler);

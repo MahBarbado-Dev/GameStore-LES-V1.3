@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Dinheiro é armazenado em centavos (Int) para evitar erro de arredondamento.
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         String    @default("CLIENT")
+  cpf          String?   @unique
+  gender       String?
+  birthDate    DateTime?
+  phoneType    String?
+  phoneArea    String?
+  phoneNumber  String?
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+
+  addresses Address[]
+  cards     Card[]
+  cart      Cart?
+  orders    Order[]
+  coupons   Coupon[]   @relation("CouponOwner")
+  auditLogs AuditLog[]
+}
+
+model Platform {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  slug      String    @unique
+  createdAt DateTime  @default(now())
+  products  Product[]
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  title       String
+  description String
+  priceCents  Int
+  stock       Int      @default(0)
+  coverColor  String   @default("#1d4ed8")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  platformId String
+  platform   Platform @relation(fields: [platformId], references: [id])
+
+  cartItems    CartItem[]
+  orderItems   OrderItem[]
+  stockEntries StockEntry[]
+}
+
+model StockEntry {
+  id         String   @id @default(cuid())
+  productId  String
+  quantity   Int
+  costCents  Int
+  supplier   String
+  entryDate  DateTime
+  createdAt  DateTime @default(now())
+  product    Product  @relation(fields: [productId], references: [id])
+}
+
+model Address {
+  id            String   @id @default(cuid())
+  userId        String
+  label         String
+  residenceType String
+  streetType    String
+  street        String
+  number        String
+  neighborhood  String
+  zipCode       String
+  city          String
+  state         String
+  country       String
+  notes         String?
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id])
+}
+
+model Brand {
+  id    String @id @default(cuid())
+  name  String @unique
+  cards Card[]
+}
+
+model Card {
+  id          String   @id @default(cuid())
+  userId      String
+  label       String
+  brandId     String
+  last4       String
+  printedName String
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+  brand       Brand    @relation(fields: [brandId], references: [id])
+}
+
+model Coupon {
+  id         String    @id @default(cuid())
+  code       String    @unique
+  type       String // TROCA | PROMOCIONAL
+  valueCents Int
+  status     String    @default("DISPONIVEL") // DISPONIVEL | USADO
+  ownerId    String?
+  expiresAt  DateTime?
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  owner              User?          @relation("CouponOwner", fields: [ownerId], references: [id])
+  usages             CouponUsage[]
+  generatedByOrderId String?        @unique
+  generatedByOrder   Order?         @relation("GeneratedExchangeCoupon", fields: [generatedByOrderId], references: [id])
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  user      User       @relation(fields: [userId], references: [id])
+  items     CartItem[]
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  productId String
+  quantity  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id])
+
+  @@unique([cartId, productId])
+}
+
+model Order {
+  id                  String   @id @default(cuid())
+  number              String   @unique
+  userId              String
+  status              String   @default("EM_PROCESSAMENTO")
+  subtotalCents       Int
+  shippingCents       Int
+  totalCents          Int
+  couponAppliedCents  Int      @default(0)
+  cardsTotalCents     Int      @default(0)
+  exchangeCouponCents Int      @default(0)
+  createdAt           DateTime @default(now())
+
+  addressResidenceType String
+  addressStreetType    String
+  addressStreet        String
+  addressNumber        String
+  addressNeighborhood  String
+  addressZipCode       String
+  addressCity          String
+  addressState         String
+  addressCountry       String
+  addressNotes         String?
+
+  user              User           @relation(fields: [userId], references: [id])
+  items             OrderItem[]
+  cardPayments      CardPayment[]
+  couponUsages      CouponUsage[]
+  generatedExchange Coupon?        @relation("GeneratedExchangeCoupon")
+}
+
+model OrderItem {
+  id             String  @id @default(cuid())
+  orderId        String
+  productId      String
+  title          String
+  platformName   String
+  unitPriceCents Int
+  quantity       Int
+  totalCents     Int
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product @relation(fields: [productId], references: [id])
+}
+
+model CardPayment {
+  id          String @id @default(cuid())
+  orderId     String
+  brandName   String
+  last4       String
+  printedName String
+  amountCents Int
+  order       Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model CouponUsage {
+  id         String @id @default(cuid())
+  orderId    String
+  couponId   String
+  valueCents Int
+  order      Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  coupon     Coupon @relation(fields: [couponId], references: [id])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  before    String?
+  after     String?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id])
+}
