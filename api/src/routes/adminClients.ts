@@ -479,32 +479,6 @@ adminClientsRouter.patch('/:id/reactivate', async (req, res) => {
   res.json({ client: clientSnapshot(updated) });
 });
 
-adminClientsRouter.delete('/:id', async (req, res) => {
-  const client = await findClient(req.params.id);
-
-  const orderCount = await prisma.order.count({ where: { userId: client.id } });
-  if (orderCount > 0) {
-    throw new ApiError(
-      409,
-      `Este cliente possui ${orderCount} pedido(s) e não pode ser excluído. Inative o cliente para preservar o histórico.`,
-    );
-  }
-
-  await prisma.$transaction(async (tx) => {
-    await tx.coupon.deleteMany({ where: { ownerId: client.id } });
-    await tx.user.delete({ where: { id: client.id } });
-    await audit(tx, {
-      userId: req.user!.id,
-      action: 'CLIENT_DELETED',
-      entity: 'Client',
-      entityId: client.id,
-      before: { ...clientSnapshot(client), orderCount },
-    });
-  });
-
-  res.status(204).end();
-});
-
 adminClientsRouter.post('/:id/addresses', async (req, res) => {
   const client = await findClient(req.params.id);
   const data = clientAddressSchema.parse(req.body);

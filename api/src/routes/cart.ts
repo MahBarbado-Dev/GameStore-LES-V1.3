@@ -3,7 +3,12 @@ import { z } from 'zod';
 import { audit } from '../audit';
 import { prisma } from '../prisma';
 import { ApiError } from '../errors';
-import { loadCart } from '../services/cart';
+import {
+  cartExpiryFrom,
+  loadCart,
+  prepareCart,
+  reservedQuantitiesByProduct,
+} from '../services/cart';
 
 export const cartRouter = Router();
 
@@ -18,6 +23,12 @@ const updateSchema = z.object({
   quantity: quantitySchema,
 });
 
+async function availabilityFor(productId: string, stock: number, cartId: string) {
+  const reservedByOthers =
+    (await reservedQuantitiesByProduct([productId], { excludeCartId: cartId })).get(productId) ?? 0;
+  return Math.max(0, stock - reservedByOthers);
+}
+
 cartRouter.get('/', async (req, res) => {
   res.json({ cart: await loadCart(req.user!.id) });
 });
@@ -28,31 +39,34 @@ cartRouter.post('/items', async (req, res) => {
 
   const product = await prisma.product.findUnique({ where: { id: productId } });
   if (!product || !product.active) throw new ApiError(400, 'Jogo indisponível.');
-  if (product.stock <= 0) {
-    throw new ApiError(409, `"${product.title}" está indisponível em estoque.`);
-  }
 
-  const cart = await prisma.cart.upsert({
-    where: { userId },
-    create: { userId },
-    update: {},
-  });
+  const prepared = await prepareCart(userId);
+  const cart =
+    prepared.cart ?? (await prisma.cart.create({ data: { userId }, include: { items: true } }));
 
-  const existing = await prisma.cartItem.findUnique({
-    where: { cartId_productId: { cartId: cart.id, productId } },
-  });
+  const existing = cart.items.find((item) => item.productId === productId) ?? null;
   const newQuantity = (existing?.quantity ?? 0) + quantity;
-  if (newQuantity > product.stock) {
+  const capacity = await availabilityFor(productId, product.stock, cart.id);
+
+  if (newQuantity > capacity) {
     throw new ApiError(
       409,
-      `Quantidade acima do estoque disponível de "${product.title}" (${product.stock} unidade(s)).`,
+      capacity <= 0
+        ? `"${product.title}" está reservado para outro cliente no momento. Tente novamente em alguns minutos.`
+        : `Quantidade acima do estoque disponível de "${product.title}" (${capacity} unidade(s)).`,
     );
   }
 
-  const item = await prisma.cartItem.upsert({
-    where: { cartId_productId: { cartId: cart.id, productId } },
-    create: { cartId: cart.id, productId, quantity },
-    update: { quantity: newQuantity },
+  const expiresAt = cart.expiresAt ?? cartExpiryFrom(new Date());
+
+  const item = await prisma.$transaction(async (tx) => {
+    const saved = await tx.cartItem.upsert({
+      where: { cartId_productId: { cartId: cart.id, productId } },
+      create: { cartId: cart.id, productId, quantity },
+      update: { quantity: newQuantity },
+    });
+    await tx.cart.update({ where: { id: cart.id }, data: { expiresAt } });
+    return saved;
   });
 
   await audit(prisma, {
@@ -61,7 +75,7 @@ cartRouter.post('/items', async (req, res) => {
     entity: 'CartItem',
     entityId: item.id,
     before: existing ? { quantity: existing.quantity } : undefined,
-    after: { productId, quantity: item.quantity },
+    after: { productId, quantity: item.quantity, reservationExpiresAt: expiresAt },
   });
 
   res.status(201).json({ cart: await loadCart(userId) });
@@ -74,20 +88,19 @@ cartRouter.patch('/items/:productId', async (req, res) => {
 
   const product = await prisma.product.findUnique({ where: { id: productId } });
   if (!product) throw new ApiError(404, 'Jogo não encontrado.');
-  if (quantity > product.stock) {
+
+  const prepared = await prepareCart(userId);
+  const cart = prepared.cart;
+  const item = cart?.items.find((entry) => entry.productId === productId) ?? null;
+  if (!cart || !item) throw new ApiError(404, 'Item não encontrado no carrinho.');
+
+  const capacity = await availabilityFor(productId, product.stock, cart.id);
+  if (quantity > capacity) {
     throw new ApiError(
       409,
-      `Quantidade acima do estoque disponível de "${product.title}" (${product.stock} unidade(s)).`,
+      `Quantidade acima do estoque disponível de "${product.title}" (${capacity} unidade(s)).`,
     );
   }
-
-  const cart = await prisma.cart.findUnique({ where: { userId } });
-  const item = cart
-    ? await prisma.cartItem.findUnique({
-        where: { cartId_productId: { cartId: cart.id, productId } },
-      })
-    : null;
-  if (!cart || !item) throw new ApiError(404, 'Item não encontrado no carrinho.');
 
   const updated = await prisma.cartItem.update({ where: { id: item.id }, data: { quantity } });
   await audit(prisma, {
@@ -106,15 +119,20 @@ cartRouter.delete('/items/:productId', async (req, res) => {
   const userId = req.user!.id;
   const productId = req.params.productId;
 
-  const cart = await prisma.cart.findUnique({ where: { userId } });
-  const item = cart
-    ? await prisma.cartItem.findUnique({
-        where: { cartId_productId: { cartId: cart.id, productId } },
-      })
-    : null;
-  if (!item) throw new ApiError(404, 'Item não encontrado no carrinho.');
+  const prepared = await prepareCart(userId);
+  const cart = prepared.cart;
+  const item = cart?.items.find((entry) => entry.productId === productId) ?? null;
+  if (!cart || !item) throw new ApiError(404, 'Item não encontrado no carrinho.');
 
-  await prisma.cartItem.delete({ where: { id: item.id } });
+  const lastItem = cart.items.length === 1;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.cartItem.delete({ where: { id: item.id } });
+    if (lastItem) {
+      await tx.cart.update({ where: { id: cart.id }, data: { expiresAt: null } });
+    }
+  });
+
   await audit(prisma, {
     userId,
     action: 'CART_ITEM_REMOVED',

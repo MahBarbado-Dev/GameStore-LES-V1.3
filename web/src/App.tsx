@@ -14,6 +14,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { AdminClientsPage } from './pages/admin/AdminClientsPage';
 import { AdminClientCreatePage } from './pages/admin/AdminClientCreatePage';
 import { AdminClientDetailPage } from './pages/admin/AdminClientDetailPage';
+import { SalesHistoryPage } from './pages/admin/SalesHistoryPage';
 
 export default function App() {
   return (
@@ -34,6 +35,7 @@ export default function App() {
                   <Route path="admin/clientes" element={<AdminClientsPage />} />
                   <Route path="admin/clientes/novo" element={<AdminClientCreatePage />} />
                   <Route path="admin/clientes/:id" element={<AdminClientDetailPage />} />
+                  <Route path="admin/vendas" element={<SalesHistoryPage />} />
                 </Route>
               </Route>
             </Route>

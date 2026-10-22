@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, ApiClientError, formatBRL, formatDate } from '../../api';
 import {
   ADDRESS_TYPE_LABELS,
@@ -83,7 +83,6 @@ function describeError(error: unknown, fallback: string): string {
 
 export function AdminClientDetailPage() {
   const { id = '' } = useParams();
-  const navigate = useNavigate();
   const location = useLocation();
   const createdState = location.state as { created?: boolean; code?: string } | null;
 
@@ -348,25 +347,6 @@ export function AdminClientDetailPage() {
     }
   }
 
-  async function deleteClient() {
-    if (!client) return;
-    if (
-      !window.confirm(
-        `Excluir definitivamente o cliente ${client.name} (${client.code})?\n\nEsta ação é irreversível e só é permitida para clientes sem pedidos.`,
-      )
-    ) {
-      return;
-    }
-    setActionError(null);
-    setNotice(null);
-    try {
-      await api(`/admin/clients/${id}`, { method: 'DELETE' });
-      navigate('/admin/clientes');
-    } catch (error) {
-      setActionError(describeError(error, 'Não foi possível excluir o cliente.'));
-    }
-  }
-
   if (loading) return <p className="muted">Carregando cliente…</p>;
   if (loadError) return <p className="alert alert--error">{loadError}</p>;
   if (!client) return <p className="alert alert--error">Cliente não encontrado.</p>;
@@ -417,9 +397,6 @@ export function AdminClientDetailPage() {
               Reativar cliente
             </button>
           )}
-          <button type="button" className="btn btn--danger" onClick={deleteClient} data-testid="client-delete">
-            Excluir cliente
-          </button>
         </div>
       </div>
 
@@ -446,8 +423,8 @@ export function AdminClientDetailPage() {
         <form className="panel admin-inline-form" onSubmit={inactivateClient} data-testid="client-inactivate-form">
           <h2>Inativar cliente</h2>
           <p className="muted small">
-            A inativação bloqueia o login e preserva todo o histórico. A exclusão definitiva só é
-            permitida para clientes sem pedidos.
+            A inativação bloqueia o login e preserva todo o histórico. Não existe exclusão de
+            clientes; use a inativação para encerrar o acesso.
           </p>
           <label className="field">
             <span>Motivo (opcional)</span>

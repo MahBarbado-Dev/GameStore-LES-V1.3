@@ -2,18 +2,31 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatBRL } from '../api';
 import { useCart } from '../CartContext';
+import { CART_EXPIRED_NOTICE } from '../cartReservation';
 import { Cover } from '../components/Cover';
 import { TrashIcon } from '../components/Icons';
+import { ReservationNotice } from '../components/ReservationNotice';
 
 export function CartPage() {
   const { cart, refresh, updateItem, removeItem } = useCart();
   const navigate = useNavigate();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [expiredNotice, setExpiredNotice] = useState(false);
 
   useEffect(() => {
-    refresh().catch(() => setError('Não foi possível carregar o carrinho.'));
+    refresh()
+      .then((data) => {
+        if (data.expired) setExpiredNotice(true);
+      })
+      .catch(() => setError('Não foi possível carregar o carrinho.'));
   }, []);
+
+  async function handleExpire() {
+    setExpiredNotice(true);
+    setError(null);
+    await refresh().catch(() => undefined);
+  }
 
   async function handleQuantity(productId: string, quantity: number) {
     setBusyKey(productId);
@@ -35,6 +48,7 @@ export function CartPage() {
       await removeItem(productId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível remover o item.');
+      await refresh().catch(() => undefined);
     } finally {
       setBusyKey(null);
     }
@@ -51,7 +65,16 @@ export function CartPage() {
           <h1>Carrinho</h1>
         </div>
         <div className="empty-state" data-testid="cart-empty">
-          <h2>Seu carrinho está vazio</h2>
+          {expiredNotice ? (
+            <>
+              <h2>Reserva expirada</h2>
+              <p className="alert alert--warning" data-testid="cart-expired">
+                {CART_EXPIRED_NOTICE}
+              </p>
+            </>
+          ) : (
+            <h2>Seu carrinho está vazio</h2>
+          )}
           <p className="muted">Explore os destaques da semana e adicione seus jogos favoritos.</p>
           <Link className="btn btn--primary" to="/">
             Ver catálogo
@@ -135,6 +158,7 @@ export function CartPage() {
 
         <aside className="summary-card">
           <h2>Resumo</h2>
+          <ReservationNotice expiresAt={cart.expiresAt} onExpire={handleExpire} />
           <div className="summary-row">
             <span>Subtotal</span>
             <strong data-testid="cart-subtotal">{formatBRL(cart.subtotalCents)}</strong>

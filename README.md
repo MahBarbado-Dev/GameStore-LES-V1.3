@@ -5,7 +5,9 @@ Projeto da disciplina **Laboratório de Engenharia de Software — 2º semestre 
 Entregas implementadas:
 
 - **Etapa 1 — Criação de Pedido:** carrinho, checkout, frete, cupons e registro do pedido com status `EM PROCESSAMENTO`.
-- **Etapa 2 — CRUD de Cliente:** cadastrar, consultar, alterar, inativar e excluir clientes, com área administrativa e perfil do cliente.
+- **Etapa 2 — CRUD de Cliente:** cadastrar, consultar, alterar, inativar e reativar clientes, com área administrativa e perfil do cliente.
+- **Etapa 3 — Análise de Vendas:** histórico por categoria em gráfico de linhas, com filtro por intervalo de meses, agrupamento mensal, categorias selecionáveis e apenas pedidos `ENTREGUE`.
+- **Reserva de estoque:** ao adicionar um jogo ao carrinho, a quantidade fica reservada por **20 minutos** e deixa de aparecer como disponível para os demais clientes; ao expirar, os itens voltam ao estoque.
 
 O domínio foi adaptado da DRS de livraria para uma loja de jogos: livros → jogos, categorias → plataformas, grupo de precificação → preço já cadastrado no produto.
 
@@ -13,7 +15,7 @@ O domínio foi adaptado da DRS de livraria para uma loja de jogos: livros → jo
 
 - **API:** Node.js 24, TypeScript, Express 5, Prisma 6 + SQLite
 - **Web:** React 19, Vite 7, React Router 7
-- **Testes:** Playwright (7 cenários da Etapa 1, mantidos como regressão)
+- **Testes:** Playwright (7 cenários da Etapa 1 + 8 cenários da Etapa 3, total de 15)
 - Valores monetários em **centavos** (`Int`) para evitar erros de arredondamento
 - Autenticação com JWT em cookie `httpOnly`
 - Senhas com bcrypt; cartão persistido apenas com bandeira, nome impresso e últimos 4 dígitos (número completo e CVV não são gravados)
@@ -83,7 +85,7 @@ A API sobe em `http://localhost:4000` e o site em **http://localhost:5173**. Agu
 
 ```bash
 npx playwright install chromium   # baixa o navegador, apenas na primeira vez
-npm run test:e2e                  # recria o banco e executa os 7 cenários
+npm run test:e2e                  # recria o banco e executa os 15 cenários
 ```
 
 Atenção: `npm run test:e2e` **recria o banco**, apagando pedidos e dados criados manualmente.
@@ -98,7 +100,7 @@ Atenção: `npm run test:e2e` **recria o banco**, apagando pedidos e dados criad
 | CLI-0004 | Carla Mendes                                | `carla.mendes@demo.com` | `Senha@123` | Ativo                 |
 | ADM-0001 | Administrador                               | `admin@demo.com`       | `Admin@123` | Ativo                 |
 
-O seed cria 24 jogos (8 por plataforma, sendo 3 sem estoque), cinco usuários, endereços residenciais/de cobrança/de entrega, cartões e oito cupons. O Bruno serve para demonstrar o bloqueio de login de cliente inativo. Para demonstrar a consulta de transações (RF0025), finalize uma compra com qualquer cliente e abra o dossiê dele na área administrativa.
+O seed cria 24 jogos (8 por plataforma, sendo 3 sem estoque), cinco usuários, endereços residenciais/de cobrança/de entrega, cartões, oito cupons e 221 pedidos históricos (detalhados na Etapa 3). O Bruno serve para demonstrar o bloqueio de login de cliente inativo. Para demonstrar a consulta de transações (RF0025), finalize uma compra com qualquer cliente e abra o dossiê dele na área administrativa.
 
 ### Problemas comuns
 
@@ -116,7 +118,7 @@ O seed cria 24 jogos (8 por plataforma, sendo 3 sem estoque), cinco usuários, e
 | RF0035 / RN0023 | Endereço do perfil ou novo endereço, com opção de incorporar ao perfil |
 | RF0036 / RF0037 | Cartões do perfil ou novo cartão, com opção de salvar; cupons de troca e promocionais |
 | RF0038 | Pedido finalizado com status `EM PROCESSAMENTO` |
-| RN0031 | Estoque validado no carrinho e novamente na finalização |
+| RN0031 | Estoque reservado ao adicionar ao carrinho, revalidado na finalização e baixado após o pedido |
 | RN0033 | No máximo um cupom promocional por compra |
 | RN0034 | Vários cartões por compra, mínimo de R$ 10,00 por cartão quando não há cupons |
 | RN0035 | Com cupons, o cartão pode ficar abaixo de R$ 10,00 |
@@ -147,6 +149,15 @@ Acrescenta-se **R$ 2,50 por item** (a soma das quantidades). Exemplo: 2 itens pa
 - Se os cupons superarem o total, a diferença vira um cupom de troca `TROCA-PED-...` disponível no perfil (**RN0036 / RF0045**).
 - Não é possível finalizar com valor faltando ou sobrando nos cartões.
 
+### Reserva de estoque e validade do carrinho
+
+- Ao adicionar o primeiro jogo, o carrinho ganha uma reserva de **20 minutos**; carrinho e checkout avisam que a compra precisa ser concluída nesse prazo.
+- O estoque mostrado no catálogo é o **estoque físico menos as quantidades reservadas** em carrinhos ainda válidos. Assim, um jogo no carrinho de outra pessoa não pode ser comprado por engano.
+- Acrescentar, aumentar ou remover quantidades revalida a reserva; o prazo **não é reiniciado** a cada alteração, para evitar que um carrinho bloqueie o estoque indefinidamente.
+- Quando o prazo termina, os itens são liberados automaticamente na próxima consulta ao carrinho, o checkout responde **409** e a tela informa que a reserva expirou.
+- Ao finalizar a compra, a quantidade é baixada definitivamente do estoque físico, a reserva é encerrada e o carrinho fica vazio. A baixa usa atualização condicional no banco (`stock >= quantidade`), impedindo venda acima do estoque em compras simultâneas.
+- A expiração (`CART_RESERVATION_EXPIRED`) e a baixa de estoque (`PRODUCT_STOCK_DECREMENTED`) são registradas no `AuditLog`.
+
 ## Etapa 2 — CRUD de Cliente
 
 A área administrativa fica em **http://localhost:5173/admin/clientes** e exige um usuário `ADMIN` (veja as contas de demonstração acima). O perfil do próprio cliente continua em `/profile`. As rotas `/api/admin/clients` respondem **403** para clientes comuns e **401** para clientes inativos.
@@ -160,7 +171,8 @@ A área administrativa fica em **http://localhost:5173/admin/clientes** e exige 
 | **Alterar** | No dossiê, edite os dados pessoais ou use os painéis de endereços e cartões. Cada endereço pode ser incluído, editado ou removido de forma independente, e o cartão preferencial pode ser trocado. | RF0022, RF0026, RF0027, RNF0034 |
 | **Alterar senha** | O cliente troca apenas a senha em `/profile`; o administrador pode redefinir a senha no dossiê, sem alterar os demais dados. | RF0028, RNF0031–RNF0033 |
 | **Inativar** | No dossiê, clique em **Inativar** e informe o motivo (opcional). O histórico é preservado e o login é bloqueado imediatamente, inclusive para sessões já abertas. **Reativar** reverte a situação. | RF0023 |
-| **Excluir** | Clique em **Excluir**. A exclusão física só é permitida quando o cliente não possui pedidos; com histórico, a API responde **409** e orienta a usar a inativação. | Distinção inativação × exclusão |
+
+Não existe exclusão de clientes: a única forma de encerrar o acesso é a **inativação**, que preserva pedidos, cupons e o histórico de auditoria. O dossiê não oferece botão de exclusão e a API não expõe rota `DELETE` para clientes.
 
 ### Regras e validações
 
@@ -172,7 +184,7 @@ A área administrativa fica em **http://localhost:5173/admin/clientes** e exige 
 - **Composição do endereço** (`RN0023`): tipo de residência, tipo de logradouro, logradouro, número, bairro, CEP, cidade, estado e país são obrigatórios; observações são opcionais.
 - **Cartões** (`RN0024`, `RN0025`, `RF0027`): número, nome impresso, bandeira cadastrada e código de segurança são validados; apenas bandeira, nome impresso, últimos 4 dígitos e apelido são gravados. Sempre existe um cartão preferencial.
 - **Senha forte** (`RNF0031`): mínimo de 8 caracteres, com maiúscula, minúscula e símbolo; confirmação obrigatória (`RNF0032`) e hash bcrypt (`RNF0033`).
-- **Auditoria** (`RNF0012`): criação, alteração, troca/redefinição de senha, inativação, reativação, exclusão e mudanças de endereço/cartão geram `AuditLog` com autor, data/hora e valores anterior/novo. O dossiê exibe essa linha do tempo.
+- **Auditoria** (`RNF0012`): criação, alteração, troca/redefinição de senha, inativação, reativação e mudanças de endereço/cartão geram `AuditLog` com autor, data/hora e valores anterior/novo. O dossiê exibe essa linha do tempo.
 - **Entrega × cobrança:** o checkout lista apenas endereços do tipo **Entrega**; os demais continuam disponíveis no perfil e no cadastro administrativo.
 
 ### Consulta de transações (RF0025)
@@ -183,13 +195,64 @@ O dossiê do cliente reúne os pedidos já realizados, com número, data, valor,
 
 Conforme orientação registrada para esta entrega, a Etapa 2 **não adiciona novos testes automatizados**. A suíte Playwright da Etapa 1 foi mantida como teste de regressão e continua com **7/7 cenários aprovados** após a implementação do CRUD de Cliente.
 
+## Etapa 3 — Análise do histórico de vendas
+
+A análise fica em **http://localhost:5173/admin/vendas** (Administração → **Análise de vendas**) e exige um usuário `ADMIN`. O endpoint `/api/admin/sales-history` aceita `start` e `end` (mês e ano, no formato `AAAA-MM`), além de `categories`, e responde **403** para clientes comuns e **401** para sessões inválidas ou de clientes inativos.
+
+### Requisitos atendidos
+
+| Requisito | Implementação |
+| --------- | ------------- |
+| RF0055 | Consulta do histórico por período (mês inicial e final), comparação entre categorias de produto e agrupamento mensal |
+| RF0056 | O mês final é validado: não pode ser anterior ao inicial. A API responde **400** e a tela exibe a mensagem |
+| RF0057 | Uma ou mais categorias podem ser selecionadas simultaneamente para comparação |
+| RNF0043 | Gráfico de linhas: eixo X com mês/ano, eixo Y com o valor em reais, uma cor por categoria e legenda identificando cada linha |
+| RNF0044 | Eixo Y no formato monetário brasileiro, com escala automática em passos arredondados conforme o maior valor do período |
+| RNF0045 | Legenda na parte inferior com cor, nome e total da categoria no período |
+| RNF0046 | Tooltip ao posicionar o cursor sobre um ponto, com categoria, mês/ano e valor exato |
+| RNF0011 | O tempo de resposta é medido no servidor e devolvido em `durationMs`; com o seed atual a consulta fica entre **10 e 25 ms**, dentro do limite de 1 segundo (o indicador não é exibido na tela) |
+
+### Critérios da atividade
+
+- A comparação é feita entre **categorias de produto**. Na GameStore, cada **plataforma** (Xbox, PlayStation e Nintendo Switch) é a categoria de produto.
+- Somente compras com status **`ENTREGUE`** entram no cálculo. Pedidos `EM_PROCESSAMENTO`, `EM_TRANSITO`, `PAGAMENTO_REALIZADO` e `CANCELADO` são ignorados.
+- O eixo horizontal agrupa as vendas por **mês/ano**, do mês inicial ao mês final selecionados. Meses sem venda aparecem zerados (a linha fica em R$ 0,00).
+- A medida é o **valor total das vendas**: soma de preço × quantidade dos itens. O frete não é rateado entre categorias, pois não pertence a uma categoria específica.
+- O acesso ao gráfico é restrito ao **administrador**, tanto na rota web (`AdminRoute`) quanto na API (`requireAdmin`).
+
+### Como demonstrar
+
+1. Entre com `admin@demo.com` / `Admin@123`.
+2. Abra **Administração → Análise de vendas**.
+3. O período padrão cobre os últimos seis meses e as três categorias já vêm marcadas; o seed tem vendas de junho/2025 a outubro/2026.
+4. Selecione o **mês** e o **ano** nos menus suspensos **Mês inicial** e **Mês final** (sem escolher o dia): a consulta é refeita automaticamente (RF0055/RF0056).
+5. Desmarque uma categoria para comparar as demais; a última categoria selecionada não pode ser removida (RF0057).
+6. Passe o cursor sobre um ponto da linha para ver a categoria, o mês/ano e o valor exato (RNF0046).
+
+### Massa de dados da análise
+
+O seed gera **221 pedidos históricos** de **junho/2025 a outubro/2026** (17 meses) para Ana, Carla e Bruno:
+
+- **153 pedidos `ENTREGUE`** — nove por mês (três de cada categoria), usados no gráfico;
+- **68 pedidos em outros status** — um de cada `EM_PROCESSAMENTO`, `EM_TRANSITO`, `PAGAMENTO_REALIZADO` e `CANCELADO` por mês (quatro por mês), para comprovar que o filtro de status funciona.
+
+O cliente demo (`cliente@demo.com`) **permanece sem pedidos no seed** para preservar os 7 cenários automatizados da Etapa 1, que esperam exatamente os 6 pedidos criados pelo próprio teste.
+
+### Observação sobre testes
+
+A Etapa 3 adiciona **8 testes automatizados** em `tests/sales.spec.ts`, um para cada cenário do roteiro mínimo de demonstração. A suíte completa fica em **15/15** (7 da Etapa 1 + 8 da Etapa 3).
+
+### Fora do escopo desta atividade
+
+Comparação por produto individual, exportação dos dados do gráfico (RF0058), projeções, outros indicadores e recomendações com IA. A mudança de status do pedido também não faz parte desta entrega: os status históricos são criados pelo seed.
+
 ## Testes automatizados da Etapa 1
 
 ```bash
 npm run test:e2e
 ```
 
-O comando **recria o banco** (`db:reset`) e executa os 7 cenários do script de demonstração em um Chromium via Playwright. Todos os testes usam a interface real.
+O comando **recria o banco** (`db:reset`) e executa os **15 cenários** (7 da Etapa 1 + 8 da Etapa 3) em um Chromium via Playwright. Os cenários da Etapa 1 usam a interface real; os da Etapa 3 combinam API, banco e interface.
 
 | # | Cenário | O que valida |
 | - | ------- | ------------ |
@@ -203,17 +266,36 @@ O comando **recria o banco** (`db:reset`) e executa os 7 cenários do script de 
 
 O relatório HTML é gerado em `playwright-report/` (abra com `npx playwright show-report`).
 
+## Testes automatizados da Etapa 3
+
+```bash
+npx playwright test tests/sales.spec.ts
+```
+
+Os 8 cenários do roteiro mínimo de demonstração são executados em Chromium e comparam a API com somas calculadas diretamente no banco (`api/prisma/dev.db`). O Cenário 6 altera o status de um pedido direto no banco e o restaura ao final, pois a mudança de status ainda não faz parte da interface.
+
+| # | Cenário | O que valida |
+| - | ------- | ------------ |
+| 1 | Uma categoria no período | Totais mensais da API iguais à soma dos itens `ENTREGUE` da categoria no banco |
+| 2 | Comparação entre categorias | Duas categorias retornam séries independentes e consistentes com o banco |
+| 3 | Gráfico de linhas | Eixo X por mês/ano, eixo Y em reais, uma linha por categoria e legenda com valores |
+| 4 | Alteração do período | Mudar o mês inicial ou final altera os meses exibidos e recalcula o total |
+| 5 | Status diferente de `ENTREGUE` | Total da API corresponde somente aos pedidos entregues e é menor que o total geral |
+| 6 | Pedido que passa a `ENTREGUE` | Atualização do status aumenta o total e a contagem na consulta seguinte |
+| 7 | Controle de acesso | `ADMIN` recebe **200** e vê o gráfico; cliente recebe **403** e vê “Acesso restrito” |
+| 8 | Tempo de resposta | `durationMs` e tempo total ficam abaixo de 1 segundo nas três medições |
+
 ## Estrutura
 
 ```
 api/
   prisma/            schema, migrations e seed
-  src/routes/        auth, catálogo, perfil, carrinho, checkout, pedidos e adminClients
+  src/routes/        auth, catálogo, perfil, carrinho, checkout, pedidos, adminClients e adminSales
   src/services/      frete, cupons, carrinho, pedidos e clientes
 web/
-  src/pages/         login, catálogo, carrinho, checkout, pedidos, perfil e admin/
-  src/components/    layout, capas, status, ícones, AdminRoute e AddressFields
-tests/               cenários Playwright da Etapa 1 e helpers
+  src/pages/         login, catálogo, carrinho, checkout, pedidos, perfil e admin/ (clientes e análise)
+  src/components/    layout, capas, status, ícones, AdminRoute, AddressFields, SalesLineChart e ReservationNotice
+tests/               cenários Playwright das Etapas 1 e 3 e helpers
 ```
 
 ## Publicar no Git
@@ -227,7 +309,7 @@ O `.gitignore` já exclui `node_modules/`, `dist/`, bancos SQLite (`*.db`), arqu
 git init
 git add .
 git status        # confirme que api/.env, api/prisma/dev.db e node_modules NÃO aparecem
-git commit -m "Entrega das etapas de criação de pedido e CRUD de cliente"
+git commit -m "Entrega das etapas de criação de pedido, CRUD de cliente e análise de vendas"
 git branch -M main
 git remote add origin <URL_DO_REPOSITORIO>
 git push -u origin main
@@ -243,6 +325,6 @@ Se o repositório remoto já tiver conteúdo, rode `git pull --rebase origin mai
 
 ## Fora do escopo desta etapa
 
-Validação do pagamento pela operadora, mudança de status após `EM PROCESSAMENTO`, baixa e reentrada de estoque, bloqueio/expiração de itens do carrinho, processo de troca, demais CRUDs administrativos (catálogo e cupons) e os gráficos gerenciais. Esses itens pertencem às próximas entregas da disciplina.
+Validação do pagamento pela operadora, mudança de status após `EM PROCESSAMENTO`, gestão administrativa de pedidos, reentrada de estoque, processo de troca, demais CRUDs administrativos (catálogo e cupons) e exportação do gráfico (RF0058). Esses itens pertencem às próximas entregas da disciplina.
 
 Para migrar para PostgreSQL basta trocar o `provider` no `schema.prisma` e recriar as migrations; o código de negócio não depende do SQLite.

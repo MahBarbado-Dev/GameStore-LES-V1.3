@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, formatBRL, toCents } from '../api';
 import { useCart } from '../CartContext';
+import { CART_EXPIRED_NOTICE } from '../cartReservation';
+import { ReservationNotice } from '../components/ReservationNotice';
 import type { CardInfo, Coupon, Order, ProfileData, Quote } from '../types';
 
 type NewAddressForm = {
@@ -60,6 +62,20 @@ const emptyCard: NewCardForm = {
   saveToProfile: false,
 };
 
+function amountInputValue(cents: number) {
+  return (Math.max(0, cents) / 100).toFixed(2).replace('.', ',');
+}
+
+function splitAmountInputs(totalCents: number, parts: number) {
+  if (parts <= 0) return [];
+  const total = Math.max(0, totalCents);
+  const base = Math.floor(total / parts);
+  const remainder = total % parts;
+  return Array.from({ length: parts }, (_, index) =>
+    amountInputValue(base + (index < remainder ? 1 : 0)),
+  );
+}
+
 const BRAZILIAN_STATES = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
 export function Checkout() {
@@ -79,9 +95,14 @@ export function Checkout() {
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [expiredNotice, setExpiredNotice] = useState(false);
 
   useEffect(() => {
-    refresh().catch(() => setQuoteError('Não foi possível carregar o carrinho.'));
+    refresh()
+      .then((data) => {
+        if (data.expired) setExpiredNotice(true);
+      })
+      .catch(() => setQuoteError('Não foi possível carregar o carrinho.'));
     api<ProfileData>('/profile')
       .then((data) => {
         setProfile(data);
@@ -169,20 +190,24 @@ export function Checkout() {
     });
   }
 
+  function appendPaymentLine(line: Omit<PaymentLine, 'amount'>) {
+    setPaymentLines((current) => {
+      const next: PaymentLine[] = [...current, { ...line, amount: '' }];
+      const shares = splitAmountInputs(remaining, next.length);
+      return next.map((item, index) => ({ ...item, amount: shares[index] }));
+    });
+  }
+
   function addSavedCard(card: CardInfo) {
     if (paymentLines.some((line) => line.cardId === card.id)) return;
-    const gap = Math.max(0, remaining - allocated);
-    setPaymentLines((current) => [
-      ...current,
-      {
-        key: `saved-${card.id}`,
-        kind: 'saved',
-        cardId: card.id,
-        amount: (gap / 100).toFixed(2).replace('.', ','),
-        brandName: card.brandName,
-        last4: card.last4,
-      },
-    ]);
+    setSubmitError(null);
+    appendPaymentLine({
+      key: `saved-${card.id}`,
+      kind: 'saved',
+      cardId: card.id,
+      brandName: card.brandName,
+      last4: card.last4,
+    });
   }
 
   function addNewCard() {
@@ -197,18 +222,13 @@ export function Checkout() {
       return;
     }
     const brand = profile?.brands.find((item) => item.id === newCard.brandId);
-    const gap = Math.max(0, remaining - allocated);
-    setPaymentLines((current) => [
-      ...current,
-      {
-        key: `new-${Date.now()}`,
-        kind: 'new',
-        newCard: { ...newCard, number: digits, printedName: newCard.printedName.trim().toUpperCase() },
-        amount: (gap / 100).toFixed(2).replace('.', ','),
-        brandName: brand?.name ?? 'Cartão',
-        last4: digits.slice(-4),
-      },
-    ]);
+    appendPaymentLine({
+      key: `new-${Date.now()}`,
+      kind: 'new',
+      newCard: { ...newCard, number: digits, printedName: newCard.printedName.trim().toUpperCase() },
+      brandName: brand?.name ?? 'Cartão',
+      last4: digits.slice(-4),
+    });
     setNewCard((current) => ({ ...emptyCard, brandId: current.brandId }));
   }
 
@@ -218,6 +238,14 @@ export function Checkout() {
 
   function removeLine(key: string) {
     setPaymentLines((current) => current.filter((line) => line.key !== key));
+  }
+
+  async function handleExpire() {
+    setExpiredNotice(true);
+    setQuote(null);
+    setQuoteError(null);
+    setSubmitError(null);
+    await refresh().catch(() => undefined);
   }
 
   async function finalizeOrder() {
@@ -318,7 +346,16 @@ export function Checkout() {
           <h1>Finalizar compra</h1>
         </div>
         <div className="empty-state">
-          <h2>Não há itens para finalizar</h2>
+          {expiredNotice ? (
+            <>
+              <h2>Reserva expirada</h2>
+              <p className="alert alert--warning" data-testid="checkout-expired">
+                {CART_EXPIRED_NOTICE}
+              </p>
+            </>
+          ) : (
+            <h2>Não há itens para finalizar</h2>
+          )}
           <p className="muted">Adicione jogos ao carrinho antes de iniciar o checkout.</p>
           <Link to="/" className="btn btn--primary">
             Ver catálogo
@@ -580,7 +617,8 @@ export function Checkout() {
               <div>
                 <h2>Pagamento</h2>
                 <p className="muted small">
-                  Use um ou mais cartões. Sem cupons, cada cartão precisa de pelo menos R$ 10,00.
+                  Use um ou mais cartões. Ao adicionar outro cartão, o valor do pedido é dividido
+                  igualmente entre eles. Sem cupons, cada cartão precisa de pelo menos R$ 10,00.
                 </p>
               </div>
             </header>
@@ -610,36 +648,66 @@ export function Checkout() {
             </div>
 
             {paymentLines.length > 0 && (
-              <div className="payment-lines">
-                {paymentLines.map((line) => (
-                  <div className="payment-line" key={line.key}>
-                    <div>
-                      <strong>
-                        {line.brandName} •••• {line.last4}
-                      </strong>
-                      <span className="muted small">{line.kind === 'new' ? 'Novo cartão' : 'Cartão do perfil'}</span>
+              <>
+                <div className="payment-lines">
+                  {paymentLines.map((line) => (
+                    <div className="payment-line" key={line.key}>
+                      <div>
+                        <strong>
+                          {line.brandName} •••• {line.last4}
+                        </strong>
+                        <span className="muted small">{line.kind === 'new' ? 'Novo cartão' : 'Cartão do perfil'}</span>
+                      </div>
+                      <label className="field field--inline">
+                        <span>Valor (R$)</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={line.amount}
+                          onChange={(event) => updateLineAmount(line.key, event.target.value)}
+                          data-testid="card-amount"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={() => removeLine(line.key)}
+                        data-testid="remove-card"
+                      >
+                        Remover
+                      </button>
                     </div>
-                    <label className="field field--inline">
-                      <span>Valor (R$)</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={line.amount}
-                        onChange={(event) => updateLineAmount(line.key, event.target.value)}
-                        data-testid="card-amount"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--sm"
-                      onClick={() => removeLine(line.key)}
-                      data-testid="remove-card"
-                    >
-                      Remover
-                    </button>
+                  ))}
+                </div>
+
+                <div className="payment-balance" data-testid="payment-balance">
+                  <div>
+                    <span className="muted small">Total a pagar</span>
+                    <strong>{formatBRL(remaining)}</strong>
                   </div>
-                ))}
-              </div>
+                  <div>
+                    <span className="muted small">Distribuído nos cartões</span>
+                    <strong data-testid="payment-allocated">{formatBRL(allocated)}</strong>
+                  </div>
+                  <div>
+                    <span className="muted small">
+                      {difference < 0 ? 'Excede o total em' : 'Falta alocar'}
+                    </span>
+                    <strong
+                      className={
+                        difference === 0
+                          ? 'payment-balance__ok'
+                          : difference > 0
+                            ? 'payment-balance__pending'
+                            : 'payment-balance__excess'
+                      }
+                      data-testid="payment-missing"
+                    >
+                      {difference === 0 ? 'Valor completo' : formatBRL(Math.abs(difference))}
+                    </strong>
+                  </div>
+                </div>
+              </>
             )}
 
             <div className="new-card">
@@ -729,6 +797,7 @@ export function Checkout() {
 
         <aside className="summary-card summary-card--sticky">
           <h2>Resumo do pedido</h2>
+          <ReservationNotice expiresAt={cart?.expiresAt ?? null} onExpire={handleExpire} />
           <ul className="summary-items">
             {cart?.items.map((item) => (
               <li key={item.id}>

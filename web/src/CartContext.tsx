@@ -72,7 +72,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         addItem,
         updateItem,
         removeItem,
-        clearLocal: () => setCart({ items: [], itemCount: 0, subtotalCents: 0, hasIssues: false }),
+        clearLocal: () =>
+          setCart({ items: [], itemCount: 0, subtotalCents: 0, hasIssues: false, expiresAt: null }),
       }}
     >
       {children}

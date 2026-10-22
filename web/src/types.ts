@@ -46,6 +46,8 @@ export type Cart = {
   itemCount: number;
   subtotalCents: number;
   hasIssues: boolean;
+  expiresAt: string | null;
+  expired?: boolean;
 };
 
 export type AddressType = 'RESIDENCIAL' | 'COBRANCA' | 'ENTREGA';
@@ -215,6 +217,30 @@ export type AdminAuditLog = {
   before: unknown;
   after: unknown;
   createdAt: string;
+};
+
+export type SalesBucket = {
+  key: string;
+  label: string;
+  longLabel: string;
+};
+
+export type SalesSeries = {
+  categoryId: string;
+  name: string;
+  slug: string;
+  totalsCents: number[];
+};
+
+export type SalesHistory = {
+  start: string;
+  end: string;
+  buckets: SalesBucket[];
+  availableCategories: { id: string; name: string; slug: string }[];
+  series: SalesSeries[];
+  totalCents: number;
+  orderCount: number;
+  durationMs: number;
 };
 
 export type AdminClientDetail = {

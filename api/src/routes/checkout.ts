@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../prisma';
 import { ApiError } from '../errors';
-import { loadCart } from '../services/cart';
+import { CART_EXPIRED_MESSAGE, loadCart } from '../services/cart';
 import { planCoupons } from '../services/coupons';
 import { isValidState, shippingCentsFor } from '../services/money';
 import { createOrder } from '../services/orders';
@@ -20,7 +20,11 @@ checkoutRouter.post('/quote', async (req, res) => {
   const userId = req.user!.id;
   const body = quoteSchema.parse(req.body);
   const cart = await loadCart(userId);
+  if (cart.expired) throw new ApiError(409, CART_EXPIRED_MESSAGE);
   if (cart.items.length === 0) throw new ApiError(400, 'Carrinho vazio.');
+  if (cart.hasIssues) {
+    throw new ApiError(409, 'Há itens com estoque insuficiente. Ajuste o carrinho antes de finalizar.');
+  }
 
   let state: string | null = null;
   if (body.addressId) {

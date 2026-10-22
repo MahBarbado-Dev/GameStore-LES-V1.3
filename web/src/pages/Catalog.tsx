@@ -23,15 +23,17 @@ export function Catalog() {
   const platformSlug = searchParams.get('platform');
   const query = searchParams.get('q') ?? '';
 
-  useEffect(() => {
-    Promise.all([
+  async function loadCatalog() {
+    const [productData, platformData] = await Promise.all([
       api<{ products: Product[] }>('/catalog/products'),
       api<{ platforms: Platform[] }>('/catalog/platforms'),
-    ])
-      .then(([productData, platformData]) => {
-        setProducts(productData.products);
-        setPlatforms(platformData.platforms);
-      })
+    ]);
+    setProducts(productData.products);
+    setPlatforms(platformData.platforms);
+  }
+
+  useEffect(() => {
+    loadCatalog()
       .catch(() => showToast('Não foi possível carregar o catálogo.', 'error'))
       .finally(() => setLoading(false));
   }, []);
@@ -55,7 +57,7 @@ export function Catalog() {
   }
 
   function quantityOf(product: Product) {
-    return quantities[product.id] ?? 1;
+    return Math.min(quantities[product.id] ?? 1, Math.max(product.stock, 1));
   }
 
   function changeQuantity(product: Product, delta: number) {
@@ -75,6 +77,7 @@ export function Catalog() {
       showToast(error instanceof Error ? error.message : 'Não foi possível adicionar ao carrinho.', 'error');
     } finally {
       setBusyId(null);
+      loadCatalog().catch(() => undefined);
     }
   }
 

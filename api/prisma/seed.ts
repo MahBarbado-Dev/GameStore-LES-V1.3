@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { shippingCentsFor } from '../src/services/money';
 
 const prisma = new PrismaClient();
 
@@ -229,7 +230,7 @@ async function main() {
     },
   });
 
-  await createClient({
+  const bruno = await createClient({
     code: 'CLI-0003',
     name: 'Bruno Lima',
     email: 'bruno.lima@demo.com',
@@ -301,6 +302,8 @@ async function main() {
     ],
   });
 
+  const productsByPlatform = new Map<string, { id: string; title: string; priceCents: number }[]>();
+
   for (const p of products) {
     const created = await prisma.product.create({
       data: {
@@ -325,9 +328,162 @@ async function main() {
         },
       });
     }
+
+    const platformProducts = productsByPlatform.get(p.platform) ?? [];
+    platformProducts.push({ id: created.id, title: created.title, priceCents: created.priceCents });
+    productsByPlatform.set(p.platform, platformProducts);
   }
 
-  console.log(`Seed concluído: ${products.length} jogos, ${platforms.length} plataformas, 8 cupons.`);
+  const historyContexts = await Promise.all(
+    [ana, carla, bruno].map(async (user) => {
+      const [address, card] = await Promise.all([
+        prisma.address.findFirst({ where: { userId: user.id, type: 'ENTREGA' } }),
+        prisma.card.findFirst({
+          where: { userId: user.id },
+          include: { brand: true },
+          orderBy: { preferred: 'desc' },
+        }),
+      ]);
+      if (!address) throw new Error(`Endereço de entrega ausente para ${user.email}.`);
+      return {
+        user,
+        address,
+        card: card
+          ? { brandName: card.brand.name, last4: card.last4, printedName: card.printedName }
+          : { brandName: 'Visa', last4: '1111', printedName: user.name.toUpperCase() },
+      };
+    }),
+  );
+
+  const OTHER_STATUSES = ['EM_PROCESSAMENTO', 'EM_TRANSITO', 'CANCELADO', 'PAGAMENTO_REALIZADO'];
+  const HISTORY_START_YEAR = 2025;
+  const HISTORY_START_MONTH_INDEX = 5; // junho/2025
+  const SALES_PER_PLATFORM = 3;
+  const now = new Date();
+  const monthCount =
+    (now.getUTCFullYear() - HISTORY_START_YEAR) * 12 +
+    (now.getUTCMonth() - HISTORY_START_MONTH_INDEX) +
+    1;
+  let historicalSequence = 0;
+  let deliveredOrders = 0;
+  let otherOrders = 0;
+
+  for (let monthIndex = 0; monthIndex < monthCount; monthIndex += 1) {
+    const monthStart = new Date(
+      Date.UTC(HISTORY_START_YEAR, HISTORY_START_MONTH_INDEX + monthIndex, 1),
+    );
+    const year = monthStart.getUTCFullYear();
+    const month = monthStart.getUTCMonth();
+    const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const isCurrentMonth = year === now.getUTCFullYear() && month === now.getUTCMonth();
+    const maxDay = isCurrentMonth ? Math.max(1, now.getUTCDate()) : lastDay;
+
+    const createHistoricalOrder = async (input: {
+      platformIndex: number;
+      status: string;
+      day: number;
+      quantity: number;
+      productShift: number;
+      clientIndex: number;
+      hour: number;
+    }) => {
+      const context = historyContexts[input.clientIndex % historyContexts.length];
+      const platform = platforms[input.platformIndex % platforms.length];
+      const platformProducts = productsByPlatform.get(platform.slug);
+      if (!platformProducts || platformProducts.length === 0) {
+        throw new Error(`Nenhum produto cadastrado para ${platform.name}.`);
+      }
+      const product = platformProducts[(monthIndex * 3 + input.productShift) % platformProducts.length];
+      const subtotalCents = product.priceCents * input.quantity;
+      const shippingCents = shippingCentsFor(context.address.state, input.quantity);
+      const totalCents = subtotalCents + shippingCents;
+      const createdAt = new Date(
+        Date.UTC(year, month, Math.min(input.day, maxDay), input.hour, 0, 0),
+      );
+      historicalSequence += 1;
+      const number = `PED-${year}-${String(historicalSequence).padStart(4, '0')}`;
+
+      await prisma.order.create({
+        data: {
+          number,
+          userId: context.user.id,
+          status: input.status,
+          createdAt,
+          subtotalCents,
+          shippingCents,
+          totalCents,
+          couponAppliedCents: 0,
+          cardsTotalCents: totalCents,
+          exchangeCouponCents: 0,
+          addressResidenceType: context.address.residenceType,
+          addressStreetType: context.address.streetType,
+          addressStreet: context.address.street,
+          addressNumber: context.address.number,
+          addressNeighborhood: context.address.neighborhood,
+          addressZipCode: context.address.zipCode,
+          addressCity: context.address.city,
+          addressState: context.address.state,
+          addressCountry: context.address.country,
+          addressNotes: context.address.notes,
+          items: {
+            create: [
+              {
+                productId: product.id,
+                title: product.title,
+                platformName: platform.name,
+                unitPriceCents: product.priceCents,
+                quantity: input.quantity,
+                totalCents: subtotalCents,
+              },
+            ],
+          },
+          cardPayments: {
+            create: [
+              {
+                brandName: context.card.brandName,
+                last4: context.card.last4,
+                printedName: context.card.printedName,
+                amountCents: totalCents,
+              },
+            ],
+          },
+        },
+      });
+
+      if (input.status === 'ENTREGUE') deliveredOrders += 1;
+      else otherOrders += 1;
+    };
+
+    for (let platformIndex = 0; platformIndex < platforms.length; platformIndex += 1) {
+      for (let saleIndex = 0; saleIndex < SALES_PER_PLATFORM; saleIndex += 1) {
+        await createHistoricalOrder({
+          platformIndex,
+          status: 'ENTREGUE',
+          day: 4 + saleIndex * 7 + platformIndex * 2,
+          quantity: 1 + ((monthIndex + platformIndex + saleIndex) % 3),
+          productShift: platformIndex * 3 + saleIndex,
+          clientIndex: monthIndex + platformIndex + saleIndex,
+          hour: 9 + platformIndex * 3 + saleIndex,
+        });
+      }
+    }
+
+    for (let statusIndex = 0; statusIndex < OTHER_STATUSES.length; statusIndex += 1) {
+      await createHistoricalOrder({
+        platformIndex: monthIndex + statusIndex,
+        status: OTHER_STATUSES[statusIndex],
+        day: 23 + statusIndex,
+        quantity: 1 + (statusIndex % 2),
+        productShift: 1 + statusIndex * 2,
+        clientIndex: monthIndex + statusIndex + 1,
+        hour: 13 + statusIndex,
+      });
+    }
+  }
+
+  console.log(
+    `Seed concluído: ${products.length} jogos, ${platforms.length} plataformas, 8 cupons e ${deliveredOrders + otherOrders} pedidos históricos (${deliveredOrders} ENTREGUES, ${otherOrders} em outros status).`,
+  );
   console.log('Cliente: cliente@demo.com / Senha@123');
   console.log('Admin: admin@demo.com / Admin@123');
   console.log('Outros clientes: ana.souza@demo.com e carla.mendes@demo.com / Senha@123');

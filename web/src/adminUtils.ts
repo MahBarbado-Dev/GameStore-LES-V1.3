@@ -34,7 +34,6 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CLIENT_PASSWORD_RESET: 'Senha redefinida pelo administrador',
   CLIENT_INACTIVATED: 'Cliente inativado',
   CLIENT_REACTIVATED: 'Cliente reativado',
-  CLIENT_DELETED: 'Cliente excluído definitivamente',
   CLIENT_ADDRESS_CREATED: 'Endereço adicionado',
   CLIENT_ADDRESS_UPDATED: 'Endereço atualizado',
   CLIENT_ADDRESS_DELETED: 'Endereço removido',

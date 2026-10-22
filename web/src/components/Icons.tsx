@@ -52,6 +52,16 @@ export function UsersIcon({ size = 20, className }: IconProps) {
   );
 }
 
+export function ChartIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path d="M4 4v16h16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="m7 15 4-5 3 3 5-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="19" cy="6" r="1.3" fill="currentColor" />
+    </svg>
+  );
+}
+
 export function SearchIcon({ size = 18, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">

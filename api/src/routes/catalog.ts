@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../prisma';
+import { reservedQuantitiesByProduct } from '../services/cart';
 
 export const catalogRouter = Router();
 
@@ -32,6 +33,8 @@ catalogRouter.get('/products', async (req, res) => {
     orderBy: { createdAt: 'asc' },
   });
 
+  const reserved = await reservedQuantitiesByProduct(products.map((product) => product.id));
+
   res.json({
     products: products.map((product) => ({
       id: product.id,
@@ -39,7 +42,7 @@ catalogRouter.get('/products', async (req, res) => {
       title: product.title,
       description: product.description,
       priceCents: product.priceCents,
-      stock: product.stock,
+      stock: Math.max(0, product.stock - (reserved.get(product.id) ?? 0)),
       coverColor: product.coverColor,
       platformName: product.platform.name,
       platformSlug: product.platform.slug,

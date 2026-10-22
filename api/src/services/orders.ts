@@ -3,6 +3,7 @@ import type { Brand } from '@prisma/client';
 import { ApiError } from '../errors';
 import { audit } from '../audit';
 import { prisma } from '../prisma';
+import { CART_EXPIRED_MESSAGE, prepareCart } from './cart';
 import { planCoupons } from './coupons';
 import { formatBRL, shippingCentsFor } from './money';
 
@@ -83,6 +84,9 @@ export async function validateNewCard(db: CardValidatorDb, input: NewCardInput) 
 }
 
 export async function createOrder(userId: string, input: CreateOrderInput) {
+  const prepared = await prepareCart(userId);
+  if (prepared.expired) throw new ApiError(409, CART_EXPIRED_MESSAGE);
+
   return prisma.$transaction(async (tx) => {
     const cart = await tx.cart.findUnique({
       where: { userId },
@@ -91,6 +95,10 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
 
     if (!cart || cart.items.length === 0) {
       throw new ApiError(400, 'Carrinho vazio. Adicione um jogo antes de finalizar a compra.');
+    }
+
+    if (!cart.expiresAt || cart.expiresAt.getTime() <= Date.now()) {
+      throw new ApiError(409, CART_EXPIRED_MESSAGE);
     }
 
     let addressSnapshot: NewAddressInput;
@@ -151,8 +159,18 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
 
     let subtotalCents = 0;
     let itemCount = 0;
+    const reservationNow = new Date();
     for (const item of cart.items) {
-      if (!item.product.active || item.product.stock <= 0 || item.quantity > item.product.stock) {
+      const reservedByOthers = await tx.cartItem.aggregate({
+        where: {
+          productId: item.productId,
+          cartId: { not: cart.id },
+          cart: { expiresAt: { gt: reservationNow } },
+        },
+        _sum: { quantity: true },
+      });
+      const available = item.product.stock - (reservedByOthers._sum.quantity ?? 0);
+      if (!item.product.active || available < item.quantity) {
         throw new ApiError(
           409,
           `Estoque insuficiente para "${item.product.title}". Ajuste a quantidade no carrinho.`,
@@ -347,7 +365,29 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
       },
     });
 
+    for (const item of cart.items) {
+      const decremented = await tx.product.updateMany({
+        where: { id: item.productId, stock: { gte: item.quantity } },
+        data: { stock: { decrement: item.quantity } },
+      });
+      if (decremented.count !== 1) {
+        throw new ApiError(
+          409,
+          `Estoque insuficiente para "${item.product.title}". Ajuste a quantidade no carrinho.`,
+        );
+      }
+      await audit(tx, {
+        userId,
+        action: 'PRODUCT_STOCK_DECREMENTED',
+        entity: 'Product',
+        entityId: item.productId,
+        before: { stock: item.product.stock },
+        after: { stock: item.product.stock - item.quantity, order: number },
+      });
+    }
+
     await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+    await tx.cart.update({ where: { id: cart.id }, data: { expiresAt: null } });
 
     const full = await tx.order.findUniqueOrThrow({ where: { id: order.id }, include: orderInclude });
     return serializeOrder(full);
