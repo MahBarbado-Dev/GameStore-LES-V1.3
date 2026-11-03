@@ -300,8 +300,7 @@ export type SalesHistory = {
   durationMs: number;
 };
 
-export type AdminClientDetail = {
-  id: string;
+export type AdminClientDetail = {  id: string;
   code: string;
   name: string;
   email: string;
@@ -326,4 +325,67 @@ export type AdminClientDetail = {
     availableCoupons: number;
   };
   auditLogs: AdminAuditLog[];
+};
+
+export type AiRecommendation = {
+  id: string;
+  title: string;
+  platformName: string;
+  platformSlug: string;
+  genre: string;
+  priceCents: number;
+  coverColor: string;
+  score: number;
+  reason: string;
+};
+
+export type AiProfile = {
+  orders: number;
+  items: number;
+  avgPriceCents: number;
+  platforms: { name: string; count: number }[];
+  genres: { name: string; count: number }[];
+  topTitles: string[];
+  feedback: { useful: number; notUseful: number };
+};
+
+export type AiModel = {
+  version: number;
+  trainedAt: string;
+  ordersUsed: number;
+  feedbackUsed: number;
+  samples: number;
+  positives: number;
+  accuracy: number;
+  auc: number;
+  featureNames: string[];
+  weights: number[];
+  pendingOrders: number;
+  pendingFeedback: number;
+};
+
+export type AiMessage = {
+  id: string;
+  role: 'USER' | 'ASSISTANT';
+  content: string;
+  recommendations: Omit<AiRecommendation, 'coverColor' | 'reason'>[];
+  modelVersion: number | null;
+  feedback: 'UTIL' | 'NAO_UTIL' | null;
+  feedbackAt: string | null;
+  createdAt: string;
+};
+
+export type AiConversationSummary = {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messageCount: number;
+  preview: string;
+};
+
+export type AiConversation = {
+  id: string;
+  title: string;
+  createdAt: string;
+  messages: AiMessage[];
 };

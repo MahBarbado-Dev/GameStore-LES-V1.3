@@ -197,3 +197,18 @@ export const exchangeListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).optional().default(1),
   pageSize: z.coerce.number().int().min(1).max(50).optional().default(10),
 });
+
+export const aiChatSchema = z.object({
+  message: z
+    .string()
+    .trim()
+    .min(1, 'Escreva uma mensagem para o assistente.')
+    .max(800, 'A mensagem deve ter no máximo 800 caracteres.'),
+  conversationId: z.string().trim().min(1).optional(),
+});
+
+export const aiFeedbackSchema = z.object({
+  feedback: z.enum(['UTIL', 'NAO_UTIL'], {
+    errorMap: () => ({ message: 'Avaliação inválida.' }),
+  }),
+});

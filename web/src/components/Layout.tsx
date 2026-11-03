@@ -4,7 +4,7 @@ import { api } from '../api';
 import { useAuth } from '../AuthContext';
 import { useCart } from '../CartContext';
 import type { Platform } from '../types';
-import { BoxIcon, CartIcon, ChartIcon, GamepadIcon, UserIcon, UsersIcon } from './Icons';
+import { BoxIcon, CartIcon, ChartIcon, GamepadIcon, SparklesIcon, UserIcon, UsersIcon } from './Icons';
 
 export function Layout() {
   const { user, logout } = useAuth();
@@ -43,6 +43,15 @@ export function Layout() {
           <NavLink to="/orders" className={({ isActive }) => (isActive ? 'is-active' : '')}>
             <CartIcon size={18} /> Meus pedidos
           </NavLink>
+          {user?.role === 'CLIENT' && (
+            <NavLink
+              to="/recommendations"
+              className={({ isActive }) => (isActive ? 'is-active' : '')}
+              data-testid="nav-recommendations"
+            >
+              <SparklesIcon size={18} /> Assistente IA
+            </NavLink>
+          )}
           <NavLink to="/profile" className={({ isActive }) => (isActive ? 'is-active' : '')}>
             <UserIcon size={18} /> Perfil
           </NavLink>

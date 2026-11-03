@@ -61,6 +61,14 @@ export function requireAdmin(req: Request, _res: Response, next: NextFunction) {
   next();
 }
 
+export function requireClient(req: Request, _res: Response, next: NextFunction) {
+  if (req.user?.role !== 'CLIENT') {
+    next(new ApiError(403, 'Recurso disponível apenas para clientes.'));
+    return;
+  }
+  next();
+}
+
 export function publicUser(user: {
   id: string;
   code: string;

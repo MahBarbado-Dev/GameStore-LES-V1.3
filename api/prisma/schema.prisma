@@ -27,12 +27,13 @@ model User {
   inactivatedReason String?
   createdAt         DateTime  @default(now())
 
-  addresses Address[]
-  cards     Card[]
-  cart      Cart?
-  orders    Order[]
-  coupons   Coupon[]   @relation("CouponOwner")
-  auditLogs AuditLog[]
+  addresses       Address[]
+  cards           Card[]
+  cart            Cart?
+  orders          Order[]
+  coupons         Coupon[]         @relation("CouponOwner")
+  auditLogs       AuditLog[]
+  aiConversations AiConversation[]
 }
 
 model Platform {
@@ -48,6 +49,7 @@ model Product {
   code        String   @unique
   title       String
   description String
+  genre       String   @default("Geral")
   priceCents  Int
   stock       Int      @default(0)
   coverColor  String   @default("#1d4ed8")
@@ -61,6 +63,8 @@ model Product {
   cartItems    CartItem[]
   orderItems   OrderItem[]
   stockEntries StockEntry[]
+
+  @@index([genre])
 }
 
 model StockEntry {
@@ -243,4 +247,44 @@ model AuditLog {
   after     String?
   createdAt DateTime @default(now())
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+model AiConversation {
+  id        String      @id @default(cuid())
+  userId    String
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  AiMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model AiMessage {
+  id              String         @id @default(cuid())
+  conversationId  String
+  role            String // USER | ASSISTANT
+  content         String
+  recommendations String? // JSON: [{ id, title, platformName, genre, priceCents, score }]
+  modelVersion    Int?
+  feedback        String? // UTIL | NAO_UTIL
+  feedbackAt      DateTime?
+  createdAt       DateTime       @default(now())
+  conversation    AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([feedback])
+}
+
+model RecommendationModel {
+  id           String   @id @default("singleton")
+  version      Int      @default(1)
+  weights      String // JSON: { featureNames, values }
+  trainedAt    DateTime @default(now())
+  ordersUsed   Int      @default(0)
+  feedbackUsed Int      @default(0)
+  samples      Int      @default(0)
+  positives    Int      @default(0)
+  accuracy     Float    @default(0)
+  auc          Float    @default(0)
 }

@@ -9,4 +9,9 @@ function required(name: string): string {
 export const env = {
   port: Number(process.env.PORT ?? 4000),
   jwtSecret: required('JWT_SECRET'),
+  geminiApiKey: process.env.GEMINI_API_KEY?.trim() || '',
+  geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash',
+  geminiBaseUrl:
+    process.env.GEMINI_BASE_URL?.trim() ||
+    'https://generativelanguage.googleapis.com/v1beta',
 };

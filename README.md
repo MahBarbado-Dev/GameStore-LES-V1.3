@@ -8,6 +8,7 @@ Entregas implementadas:
 - **Etapa 2 — CRUD de Cliente:** administrador cadastra, consulta e ativa/inativa clientes; o próprio cliente edita dados, endereços e cartões em **Meu perfil**.
 - **Etapa 3 — Análise de Vendas:** histórico por categoria em gráfico de linhas, com filtro por intervalo de meses, agrupamento mensal, categorias selecionáveis e apenas pedidos `ENTREGUE`.
 - **Etapa 4 — Gestão de Pedidos e Trocas:** administrador avança o status do pedido e gerencia trocas item a item, com devolução opcional ao estoque; o cliente solicita a troca em **Meus pedidos**.
+- **Etapa 5 — Chatbot com IA (RNF0044):** assistente em **/recommendations** conversa com o cliente via Gemini e recebe sugestões de um recomendador **treinado localmente** com histórico de compras e avaliações; cada resposta pode ser avaliada como útil ou não útil, o que alimenta o treinamento.
 - **Reserva de estoque:** ao adicionar um jogo ao carrinho, a quantidade fica reservada por **20 minutos** e deixa de aparecer como disponível para os demais clientes; ao expirar, os itens voltam ao estoque.
 
 O domínio foi adaptado da DRS de livraria para uma loja de jogos: livros → jogos, categorias → plataformas, grupo de precificação → preço já cadastrado no produto.
@@ -58,6 +59,8 @@ Copy-Item api\.env.example api\.env
 
 Opcionalmente, edite `api/.env` e troque `JWT_SECRET` por uma chave própria. O `.env` é ignorado pelo Git.
 
+Para o assistente de IA da Etapa 5, crie uma chave gratuita no [Google AI Studio](https://aistudio.google.com/apikey) e preencha `GEMINI_API_KEY` em `api/.env`. Sem a chave, o restante do site funciona normalmente; apenas o chat responde **503** com uma mensagem explicando a configuração. Opcionalmente, `GEMINI_MODEL` troca o modelo (padrão `gemini-3.5-flash`, com fallback automático para outros modelos Flash 3.x).
+
 **3. Instale as dependências**
 
 ```bash
@@ -101,7 +104,7 @@ Atenção: `npm run test:e2e` **recria o banco**, apagando pedidos e dados criad
 | CLI-0004 | Carla Mendes                                | `carla.mendes@demo.com` | `Senha@123` | Ativo                 |
 | ADM-0001 | Administrador                               | `admin@demo.com`       | `Admin@123` | Ativo                 |
 
-O seed cria 24 jogos (8 por plataforma, sendo 3 sem estoque), cinco usuários, endereços residenciais/de cobrança/de entrega, cartões, oito cupons e 234 pedidos históricos (detalhados na Etapa 3), além de dois pedidos em aberto e três trocas em andamento para demonstração. O Bruno serve para demonstrar o bloqueio de login de cliente inativo. Para demonstrar a consulta de transações (RF0025), finalize uma compra com qualquer cliente e abra o dossiê dele na área administrativa.
+O seed cria 30 jogos (10 por plataforma, sendo 3 sem estoque e 6 novidades que não fazem parte do histórico de compras), cinco usuários, endereços residenciais/de cobrança/de entrega, cartões, oito cupons e 234 pedidos históricos (detalhados na Etapa 3), além de dois pedidos em aberto e três trocas em andamento para demonstração. Também são criadas 16 conversas de exemplo com o assistente (8 da Ana e 8 da Carla, com 12 avaliações úteis e 4 não úteis) para o recomendador já iniciar treinado. O Bruno serve para demonstrar o bloqueio de login de cliente inativo. Para demonstrar a consulta de transações (RF0025), finalize uma compra com qualquer cliente e abra o dossiê dele na área administrativa.
 
 ### Problemas comuns
 
@@ -340,15 +343,108 @@ O seed cria dois pedidos `EM_ABERTO` (Ana e Carla) e três trocas em andamento: 
 
 A Etapa 4 **não adiciona novos testes automatizados**, conforme orientação da disciplina. A suíte existente (7 cenários da Etapa 1 + 8 da Etapa 3) é mantida como regressão.
 
+## Etapa 5 — Chatbot com IA (RNF0044)
+
+O assistente fica em **http://localhost:5173/recommendations** (menu **Assistente IA**, visível apenas para clientes). A API correspondente é `/api/ai` e exige sessão de cliente (`requireClient`); administradores recebem **403** e sessões inválidas ou de clientes inativos, **401**.
+
+A solução tem duas partes com papéis separados:
+
+1. **Recomendador treinado localmente** — aprende com o histórico de compras e com as avaliações das respostas do chat, gera o ranking de sugestões e as justificativas. Nenhum treinamento acontece na nuvem.
+2. **Gemini (LLM)** — apenas conversa: interpreta a pergunta, usa o catálogo e as sugestões já ranqueadas como contexto e responde em português. Ele **não escolhe** os produtos, o que evita inventar jogos fora do catálogo.
+
+### Por que Gemini no plano gratuito
+
+O plano gratuito do Google AI Studio não exige cartão de crédito e oferece cota diária suficiente para a demonstração e para o uso em aula. A integração usa a API REST oficial (`generateContent`) com `fetch` nativo do Node 24, sem SDK adicional. Quando a cota é atingida, a API responde **429** com uma mensagem clara; se a chave estiver ausente, responde **503**. A chave fica em `GEMINI_API_KEY`, no `api/.env`, que não é versionado.
+
+> A chave não deve ser colocada no frontend nem enviada por chat. Cada máquina configura a sua própria chave.
+
+### Como as preferências são obtidas
+
+As preferências vêm **apenas do comportamento registrado no sistema** — itens de pedidos não cancelados, quantidades compradas, plataformas, gêneros, faixa de preço e avaliações (útil/não útil) das respostas do assistente. Não há questionário nem campo de “gostos” no perfil.
+
+Essa escolha foi deliberada: o histórico já existe, é objetivo e não exige esforço extra do cliente; além disso, permite justificar cada sugestão com dados rastreáveis (por exemplo, “você compra bastante Xbox”). A avaliação do chat é a única entrada explícita e serve para corrigir o ranking ao longo do uso.
+
+### Treinamento e fine-tuning do recomendador
+
+O recomendador é uma **regressão logística implementada em TypeScript** (`api/src/services/recommendation.ts`), treinada sob demanda a partir do banco. O resultado fica persistido na tabela `RecommendationModel` (registro único com versão, métricas e pesos em JSON), e cada resposta do assistente grava a versão do modelo usada.
+
+**Massa de treino.** São geradas amostras para cada par cliente × produto ativo do catálogo (3 clientes de demonstração × 30 jogos = **90 amostras**). O rótulo é implícito, derivado do histórico:
+
+- **Positivo (gostou):** o cliente comprou o produto e a quantidade comprada é maior ou igual à mediana das quantidades que ele comprou. Recompra indica preferência.
+- **Negativo:** comprou abaixo da mediana ou nunca comprou.
+
+Esse critério foi adotado porque os clientes de demonstração já compraram todo o catálogo histórico; usar “comprou/não comprou” como rótulo treinava um modelo degenerado (todas as amostras positivas). A recompra diferencia o que o cliente realmente prefere.
+
+**Atributos (features) por amostra:**
+
+| Feature | O que mede |
+| ------- | ---------- |
+| `platformAffinity` | participação da plataforma do jogo nas compras do cliente |
+| `genreAffinity` | participação do gênero nas compras do cliente |
+| `priceFit` | proximidade do preço com o ticket médio pago pelo cliente |
+| `titleSimilarity` | sobreposição de palavras entre o título e os jogos já comprados |
+| `popularity` | volume de vendas do produto no histórico |
+| `collaborative` | sinal de clientes com histórico de compras parecido |
+| `feedbackAffinity` | avaliações úteis/não úteis do chat, combinadas com plataforma e gênero |
+| `inStock` | disponibilidade para compra |
+| `bias` | termo de ajuste global do modelo |
+
+**Procedimento.** Descida de gradiente com entropia logística, 900 épocas, taxa de aprendizado 0,25, regularização L2 de 0,0005, ponderação de classes para compensar o desequilíbrio e embaralhamento determinístico (semente fixa), o que torna o treino reprodutível. A avaliação de feedback recebe um piso de peso **0,75** após cada época: como avaliação positiva é sempre um sinal favorável, o L2 não deve zerá-la. As métricas são **em amostra** e versionadas junto com os pesos.
+
+Com o seed atual o modelo treina com **38 positivos em 90 amostras**, **acurácia ≈ 0,62** e **AUC ≈ 0,86**; a afinidade de plataforma é o peso dominante. Esses números servem para demonstrar o processo e a evolução entre versões, não para afirmar desempenho de produção.
+
+**Aprendizado contínuo.** O modelo guarda quantos pedidos e avaliações usou. Sempre que há avaliação nova, o endpoint de feedback chama `ensureModel()`, que detecta a diferença e **retreina automaticamente**, incrementando a versão. O botão **Retreinar modelo** (e o endpoint `POST /api/ai/model/retrain`) força o treino para a demonstração. O percentual exibido ao cliente é normalizado entre **0,45 e 0,95** apenas para leitura; a ordenação continua sendo a do modelo.
+
+### Avaliação das respostas (feedback)
+
+Cada resposta do assistente tem os botões **Útil** e **Não útil** (`AiMessage.feedback`, com `feedbackAt`). A avaliação:
+
+- é aceita apenas para mensagens do próprio cliente e apenas para respostas do assistente (**404** para mensagens de terceiros, **409** para mensagens do usuário);
+- entra como atributo `feedbackAffinity` no treino e dispara o retreino;
+- aparece no histórico e no painel de perfil (quantidade de úteis/não úteis).
+
+O seed cria **16 conversas avaliadas** (8 da Ana, 8 da Carla; 12 úteis e 4 não úteis), então o modelo já nasce com feedback real para demonstrar.
+
+### Endpoints
+
+| Método | Rota | Função |
+| ------ | ---- | ------ |
+| `GET` | `/api/ai/status` | informa se a chave do Gemini está configurada e qual modelo é usado |
+| `GET` | `/api/ai/profile` | resumo do perfil aprendido (plataformas, gêneros, faixa de preço, avaliações) |
+| `GET` | `/api/ai/model` | versão, métricas, contagens e pesos do modelo |
+| `POST` | `/api/ai/model/retrain` | força o retreino e devolve o modelo atualizado |
+| `GET` | `/api/ai/recommendations?limit=5` | sugestões ranqueadas com justificativa |
+| `GET` | `/api/ai/conversations` | conversas do cliente com título, prévia e contagem |
+| `GET` | `/api/ai/conversations/:id` | mensagens e recomendações de uma conversa |
+| `POST` | `/api/ai/chat` | envia mensagem (cria a conversa se necessário) e devolve a resposta |
+| `POST` | `/api/ai/messages/:id/feedback` | registra útil/não útil e retreina |
+
+### Demonstração
+
+1. Entre como **Ana** (`ana.souza@demo.com` / `Senha@123`) e abra **Assistente IA**. O painel mostra o perfil aprendido e as sugestões — as novidades de Nintendo aparecem no topo, com justificativas baseadas no histórico.
+2. Pergunte, por exemplo, “quero um jogo de aventura para jogar sozinha” e depois algo de busca/conteúdo, como “qual jogo parece com Zelda?”. A resposta usa o catálogo e as sugestões do recomendador.
+3. Avalie uma resposta como **Útil** ou **Não útil**. O card confirma o registro e a versão do modelo aumenta; os painéis de modelo e sugestões são atualizados.
+4. Saia e entre como **Carla** (`carla.mendes@demo.com` / `Senha@123`). As sugestões mudam (novidades de Xbox/RPG e aventura) e o painel de perfil mostra outra distribuição.
+5. Em **Modelo treinado**, mostre os pesos por atributo, as métricas e o botão **Retreinar modelo** para explicar dados, procedimento e incorporação contínua.
+6. Aviso: sem `GEMINI_API_KEY`, o chat responde com erro de configuração, mas sugestões, perfil, modelo e feedback continuam funcionando.
+
+### Observação sobre testes
+
+A Etapa 5 **não adiciona novos testes automatizados**, conforme orientação da disciplina. A suíte existente (7 cenários da Etapa 1 + 8 da Etapa 3) é mantida como regressão. A integração foi validada manualmente no navegador e com um servidor Gemini simulado, sem consumir cota real.
+
+### Fora do escopo desta atividade
+
+Recomendações fora do chat (e-mail, catálogo, outras telas), treinamento de um LLM próprio, ajuste fino na nuvem, múltiplos idiomas e comparação entre provedores de IA.
+
 ## Estrutura
 
 ```
 api/
   prisma/            schema, migrations e seed
-  src/routes/        auth, catálogo, perfil, carrinho, checkout, pedidos, adminClients, adminOrders e adminSales
-  src/services/      frete, cupons, carrinho, pedidos, clientes e orderStatus
+  src/routes/        auth, catálogo, perfil, carrinho, checkout, pedidos, adminClients, adminOrders, adminSales e ai
+  src/services/      frete, cupons, carrinho, pedidos, clientes, orderStatus, recommendation, gemini e aiChat
 web/
-  src/pages/         login, catálogo, carrinho, checkout, pedidos, perfil e admin/ (clientes, pedidos e análise)
+  src/pages/         login, catálogo, carrinho, checkout, pedidos, perfil, recomendações e admin/ (clientes, pedidos e análise)
   src/components/    layout, capas, status, ícones, AdminRoute, AddressFields, SalesLineChart e ReservationNotice
 tests/               cenários Playwright das Etapas 1 e 3 e helpers
 ```
@@ -364,7 +460,7 @@ O `.gitignore` já exclui `node_modules/`, `dist/`, bancos SQLite (`*.db`), arqu
 git init
 git add .
 git status        # confirme que api/.env, api/prisma/dev.db e node_modules NÃO aparecem
-git commit -m "Entrega das etapas de criação de pedido, CRUD de cliente e análise de vendas"
+git commit -m "Entrega das etapas de criação de pedido, CRUD de cliente, análise de vendas, gestão de pedidos/trocas e chatbot com IA"
 git branch -M main
 git remote add origin <URL_DO_REPOSITORIO>
 git push -u origin main
@@ -380,6 +476,6 @@ Se o repositório remoto já tiver conteúdo, rode `git pull --rebase origin mai
 
 ## Fora do escopo desta etapa
 
-Validação do pagamento pela operadora, demais CRUDs administrativos (catálogo e cupons) e exportação do gráfico (RF0058). Esses itens pertencem às próximas entregas da disciplina.
+Validação do pagamento pela operadora, demais CRUDs administrativos (catálogo e cupons) e exportação do gráfico (RF0058). Esses itens pertencem às próximas entregas da disciplina. Da Etapa 5, ficam fora do escopo recomendações fora do chat e treinamento de um LLM próprio.
 
 Para migrar para PostgreSQL basta trocar o `provider` no `schema.prisma` e recriar as migrations; o código de negócio não depende do SQLite.
