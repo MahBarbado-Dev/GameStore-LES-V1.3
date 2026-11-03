@@ -5,8 +5,9 @@ Projeto da disciplina **Laboratório de Engenharia de Software — 2º semestre 
 Entregas implementadas:
 
 - **Etapa 1 — Criação de Pedido:** carrinho, checkout, frete, cupons e registro do pedido com status `EM PROCESSAMENTO`.
-- **Etapa 2 — CRUD de Cliente:** cadastrar, consultar, alterar, inativar e reativar clientes, com área administrativa e perfil do cliente.
+- **Etapa 2 — CRUD de Cliente:** administrador cadastra, consulta e ativa/inativa clientes; o próprio cliente edita dados, endereços e cartões em **Meu perfil**.
 - **Etapa 3 — Análise de Vendas:** histórico por categoria em gráfico de linhas, com filtro por intervalo de meses, agrupamento mensal, categorias selecionáveis e apenas pedidos `ENTREGUE`.
+- **Etapa 4 — Gestão de Pedidos e Trocas:** administrador avança o status do pedido e gerencia trocas item a item, com devolução opcional ao estoque; o cliente solicita a troca em **Meus pedidos**.
 - **Reserva de estoque:** ao adicionar um jogo ao carrinho, a quantidade fica reservada por **20 minutos** e deixa de aparecer como disponível para os demais clientes; ao expirar, os itens voltam ao estoque.
 
 O domínio foi adaptado da DRS de livraria para uma loja de jogos: livros → jogos, categorias → plataformas, grupo de precificação → preço já cadastrado no produto.
@@ -100,7 +101,7 @@ Atenção: `npm run test:e2e` **recria o banco**, apagando pedidos e dados criad
 | CLI-0004 | Carla Mendes                                | `carla.mendes@demo.com` | `Senha@123` | Ativo                 |
 | ADM-0001 | Administrador                               | `admin@demo.com`       | `Admin@123` | Ativo                 |
 
-O seed cria 24 jogos (8 por plataforma, sendo 3 sem estoque), cinco usuários, endereços residenciais/de cobrança/de entrega, cartões, oito cupons e 221 pedidos históricos (detalhados na Etapa 3). O Bruno serve para demonstrar o bloqueio de login de cliente inativo. Para demonstrar a consulta de transações (RF0025), finalize uma compra com qualquer cliente e abra o dossiê dele na área administrativa.
+O seed cria 24 jogos (8 por plataforma, sendo 3 sem estoque), cinco usuários, endereços residenciais/de cobrança/de entrega, cartões, oito cupons e 234 pedidos históricos (detalhados na Etapa 3), além de dois pedidos em aberto e três trocas em andamento para demonstração. O Bruno serve para demonstrar o bloqueio de login de cliente inativo. Para demonstrar a consulta de transações (RF0025), finalize uma compra com qualquer cliente e abra o dossiê dele na área administrativa.
 
 ### Problemas comuns
 
@@ -160,17 +161,21 @@ Acrescenta-se **R$ 2,50 por item** (a soma das quantidades). Exemplo: 2 itens pa
 
 ## Etapa 2 — CRUD de Cliente
 
-A área administrativa fica em **http://localhost:5173/admin/clientes** e exige um usuário `ADMIN` (veja as contas de demonstração acima). O perfil do próprio cliente continua em `/profile`. As rotas `/api/admin/clients` respondem **403** para clientes comuns e **401** para clientes inativos.
+A área administrativa fica em **http://localhost:5173/admin/clientes** e exige um usuário `ADMIN` (veja as contas de demonstração acima). As rotas `/api/admin/clients` são somente de **cadastro, consulta e ativação/inativação** e respondem **403** para clientes comuns e **401** para clientes inativos. A manutenção do cadastro fica em `/api/profile`, acessível apenas ao próprio cliente autenticado.
 
 ### Operações
 
-| Operação | Como demonstrar | Requisitos |
-| -------- | --------------- | ---------- |
-| **Cadastrar** | Admin → Clientes → **Novo cliente**. Informe dados pessoais, senha e confirmação, endereços residencial/cobrança/entrega e, opcionalmente, um cartão. | RF0021, RN0021–RN0027, RNF0031–RNF0033, RNF0035 |
-| **Consultar** | Busque por nome, e-mail, código, CPF ou telefone; filtre por situação e ordene por nome, cadastro recente ou ranking. Clique em um cliente para abrir o dossiê. | RF0024, RF0025 |
-| **Alterar** | No dossiê, edite os dados pessoais ou use os painéis de endereços e cartões. Cada endereço pode ser incluído, editado ou removido de forma independente, e o cartão preferencial pode ser trocado. | RF0022, RF0026, RF0027, RNF0034 |
-| **Alterar senha** | O cliente troca apenas a senha em `/profile`; o administrador pode redefinir a senha no dossiê, sem alterar os demais dados. | RF0028, RNF0031–RNF0033 |
-| **Inativar** | No dossiê, clique em **Inativar** e informe o motivo (opcional). O histórico é preservado e o login é bloqueado imediatamente, inclusive para sessões já abertas. **Reativar** reverte a situação. | RF0023 |
+O administrador **não altera** dados cadastrais, endereços, cartões ou senhas. Seu papel é apenas cadastrar, consultar e ativar/inativar. Qualquer manutenção do cadastro é feita pelo próprio cliente em **Meu perfil** (`/profile`).
+
+| Operação | Quem faz | Como demonstrar | Requisitos |
+| -------- | -------- | --------------- | ---------- |
+| **Cadastrar** | Admin | Admin → Clientes → **Novo cliente**. Informe dados pessoais, senha e confirmação, endereços residencial/cobrança/entrega e, opcionalmente, um cartão. | RF0021, RN0021–RN0027, RNF0031–RNF0033, RNF0035 |
+| **Consultar** | Admin | Busque por nome, e-mail, código, CPF ou telefone; filtre por situação e ordene por nome, cadastro recente ou ranking. Clique em um cliente para abrir o dossiê — a consulta é somente leitura. | RF0024, RF0025 |
+| **Inativar** | Admin | No dossiê, clique em **Inativar** e informe o motivo (opcional). O histórico é preservado e o login é bloqueado imediatamente, inclusive para sessões já abertas. **Reativar** reverte a situação. | RF0023 |
+| **Alterar dados cadastrais** | Cliente | Em `/profile`, aba **Meus dados**, edite nome, e-mail, CPF, gênero, nascimento e telefone. E-mail e CPF continuam únicos no sistema. | RF0022, RNF0034 |
+| **Gerenciar endereços** | Cliente | Em `/profile`, aba **Endereços**, inclua, edite ou remova endereços residencial/cobrança/entrega de forma independente. | RF0026, RN0021–RN0023 |
+| **Gerenciar cartões** | Cliente | Em `/profile`, aba **Cartões**, inclua, renomeie, defina o preferencial ou remova cartões. | RF0027, RN0024–RN0025 |
+| **Alterar senha** | Cliente | Em `/profile`, aba **Segurança**, informe a senha atual e a nova senha. O administrador não redefine senhas. | RF0028, RNF0031–RNF0033 |
 
 Não existe exclusão de clientes: a única forma de encerrar o acesso é a **inativação**, que preserva pedidos, cupons e o histórico de auditoria. O dossiê não oferece botão de exclusão e a API não expõe rota `DELETE` para clientes.
 
@@ -179,13 +184,13 @@ Não existe exclusão de clientes: a única forma de encerrar o acesso é a **in
 - **Código único:** cada cliente recebe `CLI-0001`, `CLI-0002`... (`RNF0035`); o administrador recebe `ADM-0001`.
 - **Dados obrigatórios** (`RN0026`): gênero, nome, data de nascimento, CPF, telefone (tipo + DDD + número), e-mail, senha e endereço residencial.
 - **CPF e e-mail únicos**, com validação dos dígitos verificadores do CPF.
-- **Ranking** (`RN0027`): número inteiro maior ou igual a zero.
+- **Ranking** (`RN0027`): número inteiro maior ou igual a zero, definido no cadastro inicial e mantido pelo sistema; não é editável pelo cliente nem pelo administrador.
 - **Endereços tipados** (`RN0021`, `RN0022`): todo cliente mantém pelo menos um endereço residencial, um de cobrança e um de entrega. Remover ou mudar o tipo do último endereço de um tipo é bloqueado.
 - **Composição do endereço** (`RN0023`): tipo de residência, tipo de logradouro, logradouro, número, bairro, CEP, cidade, estado e país são obrigatórios; observações são opcionais.
-- **Cartões** (`RN0024`, `RN0025`, `RF0027`): número, nome impresso, bandeira cadastrada e código de segurança são validados; apenas bandeira, nome impresso, últimos 4 dígitos e apelido são gravados. Sempre existe um cartão preferencial.
+- **Cartões** (`RN0024`, `RN0025`, `RF0027`): número, nome impresso, bandeira cadastrada e código de segurança são validados; apenas bandeira, nome impresso, últimos 4 dígitos e apelido são gravados. Sempre existe um cartão preferencial: ao remover o preferencial, o cartão mais antigo remanescente assume o posto.
 - **Senha forte** (`RNF0031`): mínimo de 8 caracteres, com maiúscula, minúscula e símbolo; confirmação obrigatória (`RNF0032`) e hash bcrypt (`RNF0033`).
-- **Auditoria** (`RNF0012`): criação, alteração, troca/redefinição de senha, inativação, reativação e mudanças de endereço/cartão geram `AuditLog` com autor, data/hora e valores anterior/novo. O dossiê exibe essa linha do tempo.
-- **Entrega × cobrança:** o checkout lista apenas endereços do tipo **Entrega**; os demais continuam disponíveis no perfil e no cadastro administrativo.
+- **Auditoria** (`RNF0012`): criação, alteração de dados pelo cliente, troca de senha, inativação, reativação e mudanças de endereço/cartão geram `AuditLog` com autor, data/hora e valores anterior/novo. O dossiê exibe essa linha do tempo.
+- **Entrega × cobrança:** o checkout lista apenas endereços do tipo **Entrega**; os demais continuam disponíveis em **Meu perfil**.
 
 ### Consulta de transações (RF0025)
 
@@ -193,7 +198,7 @@ O dossiê do cliente reúne os pedidos já realizados, com número, data, valor,
 
 ### Observação sobre testes
 
-Conforme orientação registrada para esta entrega, a Etapa 2 **não adiciona novos testes automatizados**. A suíte Playwright da Etapa 1 foi mantida como teste de regressão e continua com **7/7 cenários aprovados** após a implementação do CRUD de Cliente.
+Conforme orientação registrada para esta entrega, a Etapa 2 **não adiciona novos testes automatizados**. A suíte Playwright da Etapa 1 foi mantida como teste de regressão e continua com **7/7 cenários aprovados** após a restrição do administrador e a implementação do autoatendimento no perfil.
 
 ## Etapa 3 — Análise do histórico de vendas
 
@@ -244,7 +249,7 @@ A Etapa 3 adiciona **8 testes automatizados** em `tests/sales.spec.ts`, um para 
 
 ### Fora do escopo desta atividade
 
-Comparação por produto individual, exportação dos dados do gráfico (RF0058), projeções, outros indicadores e recomendações com IA. A mudança de status do pedido também não faz parte desta entrega: os status históricos são criados pelo seed.
+Comparação por produto individual, exportação dos dados do gráfico (RF0058), projeções, outros indicadores e recomendações com IA. A mudança de status do pedido não faz parte desta atividade; a gestão de status e trocas foi entregue na Etapa 4.
 
 ## Testes automatizados da Etapa 1
 
@@ -272,7 +277,7 @@ O relatório HTML é gerado em `playwright-report/` (abra com `npx playwright sh
 npx playwright test tests/sales.spec.ts
 ```
 
-Os 8 cenários do roteiro mínimo de demonstração são executados em Chromium e comparam a API com somas calculadas diretamente no banco (`api/prisma/dev.db`). O Cenário 6 altera o status de um pedido direto no banco e o restaura ao final, pois a mudança de status ainda não faz parte da interface.
+Os 8 cenários do roteiro mínimo de demonstração são executados em Chromium e comparam a API com somas calculadas diretamente no banco (`api/prisma/dev.db`). O Cenário 6 altera o status de um pedido direto no banco para isolar a consulta; a transição também pode ser feita pela interface administrativa da Etapa 4.
 
 | # | Cenário | O que valida |
 | - | ------- | ------------ |
@@ -285,15 +290,65 @@ Os 8 cenários do roteiro mínimo de demonstração são executados em Chromium 
 | 7 | Controle de acesso | `ADMIN` recebe **200** e vê o gráfico; cliente recebe **403** e vê “Acesso restrito” |
 | 8 | Tempo de resposta | `durationMs` e tempo total ficam abaixo de 1 segundo nas três medições |
 
+## Etapa 4 — Gestão de pedidos e trocas
+
+A aba administrativa fica em **http://localhost:5173/admin/pedidos** (Administração → **Pedidos**) e exige um usuário `ADMIN`. A API correspondente é `/api/admin/orders` e responde **403** para clientes comuns e **401** para sessões inválidas ou de clientes inativos.
+
+### Fluxo de status do pedido (RF0039, RF0040)
+
+| De | Para | Quem executa | Ação |
+| -- | ---- | ------------ | ---- |
+| `EM_ABERTO` | `EM_PROCESSAMENTO` | Admin | Iniciar processamento |
+| `EM_PROCESSAMENTO` | `PAGAMENTO_REALIZADO` | Admin | Confirmar pagamento |
+| `PAGAMENTO_REALIZADO` | `EM_TRANSITO` | Admin | Despachar pedido (RF0039; o requisito usa o nome “EM TRANSPORTE”) |
+| `EM_TRANSITO` | `ENTREGUE` | Admin | Confirmar entrega (RF0040) |
+
+O checkout continua criando o pedido em `EM_PROCESSAMENTO`, conforme RF0038. `EM_ABERTO` é aceito na gestão e o seed traz dois pedidos nesse estado para demonstração. `CANCELADO` permanece como status histórico do seed, sem transição administrativa nesta etapa.
+
+As transições são validadas no servidor: pular etapas ou repetir uma transição responde **409**. A atualização usa comparação do status atual, evitando que dois administradores apliquem mudanças conflitantes.
+
+### Fluxo de troca por item (RF0041–RF0044)
+
+A troca é controlada **item a item**, permitindo troca parcial de um pedido. O pedido continua `ENTREGUE`; o status da troca fica no item.
+
+| De | Para | Quem executa | Ação |
+| -- | ---- | ------------ | ---- |
+| `NENHUMA` | `TROCA_SOLICITADA` | Cliente | Solicitar troca de um item de pedido entregue (RF0041) |
+| `TROCA_SOLICITADA` | `TROCA_AUTORIZADA` | Admin | Autorizar a troca (RF0042) |
+| `TROCA_SOLICITADA` | `TROCA_NEGADA` | Admin | Negar a troca |
+| `TROCA_AUTORIZADA` | `ITEM_ENVIADO` | Cliente | Marcar que o item foi postado |
+| `ITEM_ENVIADO` | `ITEM_RECEBIDO` | Admin | Confirmar o recebimento e informar se os itens voltam ao estoque (RF0044) |
+| `ITEM_RECEBIDO` | `TROCA_PROCESSADA` | Admin | Concluir a troca |
+
+- A aba **Trocas** lista somente pedidos com itens em processo de troca e permite filtrar por status, número do pedido ou cliente (RF0043).
+- Ao confirmar o recebimento, o administrador marca **Devolver itens ao estoque**. Quando positivo, a quantidade do produto é incrementada na mesma transação e o estado `exchangeRestocked` impede devolução duplicada.
+- Ao negar a troca, o item vai para `TROCA_NEGADA`; a operação é encerrada sem alterar o estoque.
+- O cliente acompanha o status no detalhe de **Meus pedidos**, em `/orders/:id`.
+
+### Aba administrativa
+
+- Filtros por número do pedido, nome, código ou e-mail do cliente, além de status do pedido ou da troca.
+- Paginação de 10 em 10 pedidos, já que o seed possui mais de 200 pedidos históricos.
+- Detalhe do pedido com cliente, itens, endereço, pagamento, resumo e ações de transição.
+- Cada ação de status ou troca gera `AuditLog` (`ORDER_STATUS_CHANGED`, `ORDER_EXCHANGE_REQUESTED`, `ORDER_EXCHANGE_UPDATED`, `PRODUCT_STOCK_INCREMENTED`), visível no dossiê do cliente.
+
+### Demonstração
+
+O seed cria dois pedidos `EM_ABERTO` (Ana e Carla) e três trocas em andamento: `TROCA_SOLICITADA` (Ana), `TROCA_AUTORIZADA` (Carla) e `ITEM_ENVIADO` (Carla). Para percorrer o fluxo completo, entre como Carla em **Meus pedidos** e marque o item como enviado; depois, como admin, confirme o recebimento com devolução ao estoque e processe a troca.
+
+### Observação sobre testes
+
+A Etapa 4 **não adiciona novos testes automatizados**, conforme orientação da disciplina. A suíte existente (7 cenários da Etapa 1 + 8 da Etapa 3) é mantida como regressão.
+
 ## Estrutura
 
 ```
 api/
   prisma/            schema, migrations e seed
-  src/routes/        auth, catálogo, perfil, carrinho, checkout, pedidos, adminClients e adminSales
-  src/services/      frete, cupons, carrinho, pedidos e clientes
+  src/routes/        auth, catálogo, perfil, carrinho, checkout, pedidos, adminClients, adminOrders e adminSales
+  src/services/      frete, cupons, carrinho, pedidos, clientes e orderStatus
 web/
-  src/pages/         login, catálogo, carrinho, checkout, pedidos, perfil e admin/ (clientes e análise)
+  src/pages/         login, catálogo, carrinho, checkout, pedidos, perfil e admin/ (clientes, pedidos e análise)
   src/components/    layout, capas, status, ícones, AdminRoute, AddressFields, SalesLineChart e ReservationNotice
 tests/               cenários Playwright das Etapas 1 e 3 e helpers
 ```
@@ -325,6 +380,6 @@ Se o repositório remoto já tiver conteúdo, rode `git pull --rebase origin mai
 
 ## Fora do escopo desta etapa
 
-Validação do pagamento pela operadora, mudança de status após `EM PROCESSAMENTO`, gestão administrativa de pedidos, reentrada de estoque, processo de troca, demais CRUDs administrativos (catálogo e cupons) e exportação do gráfico (RF0058). Esses itens pertencem às próximas entregas da disciplina.
+Validação do pagamento pela operadora, demais CRUDs administrativos (catálogo e cupons) e exportação do gráfico (RF0058). Esses itens pertencem às próximas entregas da disciplina.
 
 Para migrar para PostgreSQL basta trocar o `provider` no `schema.prisma` e recriar as migrations; o código de negócio não depende do SQLite.

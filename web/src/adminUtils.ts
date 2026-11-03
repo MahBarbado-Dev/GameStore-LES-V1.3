@@ -40,6 +40,13 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CLIENT_CARD_CREATED: 'Cartão adicionado',
   CLIENT_CARD_UPDATED: 'Cartão atualizado',
   CLIENT_CARD_DELETED: 'Cartão removido',
+  ORDER_CREATED: 'Pedido criado',
+  ORDER_STATUS_CHANGED: 'Status do pedido alterado',
+  ORDER_EXCHANGE_REQUESTED: 'Troca solicitada',
+  ORDER_EXCHANGE_UPDATED: 'Troca atualizada',
+  PRODUCT_STOCK_INCREMENTED: 'Estoque recomposto por troca',
+  COUPON_USED: 'Cupom utilizado',
+  EXCHANGE_COUPON_CREATED: 'Cupom de troca gerado',
 };
 
 export function digitsOnly(value: string): string {

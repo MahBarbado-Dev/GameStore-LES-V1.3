@@ -79,7 +79,7 @@ const clientAddressInputSchema = addressBaseSchema.extend({
   label: z.string().trim().min(2, 'Informe um nome curto para o endereço.').max(40).optional(),
 });
 
-const clientCardInputSchema = cardBaseSchema.extend({
+export const cardInputSchema = cardBaseSchema.extend({
   label: z.string().trim().max(40).optional().or(z.literal('')),
   preferred: z.boolean().optional(),
 });
@@ -91,7 +91,7 @@ export const clientCreateSchema = clientBaseSchema
     residential: clientAddressInputSchema,
     billing: clientAddressInputSchema,
     delivery: clientAddressInputSchema,
-    card: clientCardInputSchema.nullable().optional(),
+    card: cardInputSchema.nullable().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.password !== data.confirmPassword) {
@@ -103,7 +103,7 @@ export const clientCreateSchema = clientBaseSchema
     }
   });
 
-export const clientUpdateSchema = clientBaseSchema;
+export const clientUpdateSchema = clientBaseSchema.omit({ ranking: true });
 
 export const clientAddressSchema = addressBaseSchema.extend({
   label: z.string().trim().min(2, 'Informe um nome curto para o endereço.').max(40),
@@ -112,9 +112,7 @@ export const clientAddressSchema = addressBaseSchema.extend({
   }),
 });
 
-export const adminCardSchema = clientCardInputSchema;
-
-export const adminCardUpdateSchema = z
+export const cardUpdateSchema = z
   .object({
     label: z.string().trim().min(2, 'Informe um nome curto para o cartão.').max(40).optional(),
     preferred: z.boolean().optional(),
@@ -150,3 +148,52 @@ export const ownPasswordChangeSchema = z
     confirmPassword: z.string().min(1, 'Confirme a nova senha.'),
   })
   .superRefine(refinePassword);
+
+export const orderStatusUpdateSchema = z.object({
+  status: z.enum(['EM_PROCESSAMENTO', 'PAGAMENTO_REALIZADO', 'EM_TRANSITO', 'ENTREGUE'], {
+    errorMap: () => ({ message: 'Status de pedido inválido.' }),
+  }),
+});
+
+export const exchangeRequestSchema = z.object({
+  reason: z.string().trim().max(300).optional().or(z.literal('')),
+});
+
+export const exchangeClientUpdateSchema = z.object({
+  status: z.literal('ITEM_ENVIADO', {
+    errorMap: () => ({ message: 'O cliente pode apenas marcar o item como enviado.' }),
+  }),
+});
+
+export const exchangeAdminUpdateSchema = z
+  .object({
+    status: z.enum(
+      ['TROCA_AUTORIZADA', 'TROCA_NEGADA', 'ITEM_RECEBIDO', 'TROCA_PROCESSADA'],
+      { errorMap: () => ({ message: 'Status de troca inválido.' }) },
+    ),
+    restock: z.boolean().optional(),
+  })
+  .refine((data) => data.status !== 'ITEM_RECEBIDO' || data.restock !== undefined, {
+    message: 'Informe se os itens devem retornar ao estoque.',
+    path: ['restock'],
+  });
+
+export const orderListQuerySchema = z.object({
+  q: z.string().trim().max(120).optional().default(''),
+  status: z
+    .enum(['TODOS', 'EM_ABERTO', 'EM_PROCESSAMENTO', 'PAGAMENTO_REALIZADO', 'EM_TRANSITO', 'ENTREGUE', 'CANCELADO'])
+    .optional()
+    .default('TODOS'),
+  page: z.coerce.number().int().min(1).optional().default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).optional().default(10),
+});
+
+export const exchangeListQuerySchema = z.object({
+  q: z.string().trim().max(120).optional().default(''),
+  status: z
+    .enum(['TODOS', 'TROCA_SOLICITADA', 'TROCA_AUTORIZADA', 'TROCA_NEGADA', 'ITEM_ENVIADO', 'ITEM_RECEBIDO', 'TROCA_PROCESSADA'])
+    .optional()
+    .default('TODOS'),
+  page: z.coerce.number().int().min(1).optional().default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).optional().default(10),
+});

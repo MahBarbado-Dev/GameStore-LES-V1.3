@@ -9,6 +9,11 @@ export function OrderDetailPage() {
   const [searchParams] = useSearchParams();
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [requestingItemId, setRequestingItemId] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
   const created = searchParams.get('created') === '1';
 
   useEffect(() => {
@@ -16,6 +21,46 @@ export function OrderDetailPage() {
       .then((data) => setOrder(data.order))
       .catch((err) => setError(err instanceof Error ? err.message : 'Erro ao carregar pedido.'));
   }, [id]);
+
+  async function requestExchange(itemId: string) {
+    if (!order) return;
+    setBusy(true);
+    setActionError(null);
+    setNotice(null);
+    try {
+      const data = await api<{ order: Order }>(`/orders/${order.id}/items/${itemId}/exchange`, {
+        method: 'POST',
+        body: { reason },
+      });
+      setOrder(data.order);
+      setRequestingItemId(null);
+      setReason('');
+      setNotice('Troca solicitada. A loja analisará o pedido.');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Não foi possível solicitar a troca.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markAsSent(itemId: string) {
+    if (!order) return;
+    setBusy(true);
+    setActionError(null);
+    setNotice(null);
+    try {
+      const data = await api<{ order: Order }>(`/orders/${order.id}/items/${itemId}/exchange`, {
+        method: 'PATCH',
+        body: { status: 'ITEM_ENVIADO' },
+      });
+      setOrder(data.order);
+      setNotice('Item marcado como enviado. A loja confirmará o recebimento.');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Não foi possível atualizar a troca.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (error) {
     return (
@@ -60,21 +105,137 @@ export function OrderDetailPage() {
         </div>
       )}
 
+      {notice && (
+        <p className="alert alert--success" data-testid="order-action-notice">
+          {notice}
+        </p>
+      )}
+      {actionError && (
+        <p className="alert alert--error" data-testid="order-action-error">
+          {actionError}
+        </p>
+      )}
+
       <div className="order-detail-layout">
         <div className="checkout-column">
           <section className="panel">
             <h2>Itens</h2>
             <div className="order-items">
               {order.items.map((item) => (
-                <div className="order-item" key={item.id}>
-                  <div>
-                    <strong>{item.title}</strong>
-                    <span className="muted small">
-                      {item.platformName} · {formatBRL(item.unitPriceCents)} por unidade
-                    </span>
+                <div className="order-item-block" key={item.id} data-testid="order-item">
+                  <div className="order-item">
+                    <div>
+                      <strong>{item.title}</strong>
+                      <span className="muted small">
+                        {item.platformName} · {formatBRL(item.unitPriceCents)} por unidade
+                      </span>
+                      {item.exchangeStatus !== 'NENHUMA' && (
+                        <span className="muted small">
+                          Troca: <StatusBadge status={item.exchangeStatus} testId="exchange-status" />
+                        </span>
+                      )}
+                      {item.exchangeReason && (
+                        <span className="muted small">Motivo: {item.exchangeReason}</span>
+                      )}
+                      {item.exchangeRestocked && (
+                        <span className="muted small">Itens devolvidos ao estoque pela loja.</span>
+                      )}
+                    </div>
+                    <span>{item.quantity}×</span>
+                    <strong>{formatBRL(item.totalCents)}</strong>
                   </div>
-                  <span>{item.quantity}×</span>
-                  <strong>{formatBRL(item.totalCents)}</strong>
+
+                  {item.exchangeStatus === 'NENHUMA' && order.status === 'ENTREGUE' && (
+                    <div className="order-item-exchange">
+                      {requestingItemId === item.id ? (
+                        <div className="order-item-exchange__form">
+                          <label className="field">
+                            <span>Motivo da troca (opcional)</span>
+                            <textarea
+                              value={reason}
+                              onChange={(event) => setReason(event.target.value)}
+                              maxLength={300}
+                              rows={2}
+                              placeholder="Descreva o problema com o item"
+                              data-testid="exchange-reason"
+                            />
+                          </label>
+                          <div className="admin-form__actions">
+                            <button
+                              type="button"
+                              className="btn btn--ghost btn--sm"
+                              onClick={() => {
+                                setRequestingItemId(null);
+                                setReason('');
+                              }}
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn--primary btn--sm"
+                              onClick={() => requestExchange(item.id)}
+                              disabled={busy}
+                              data-testid="exchange-request-confirm"
+                            >
+                              Confirmar solicitação
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => {
+                            setRequestingItemId(item.id);
+                            setReason('');
+                          }}
+                          disabled={busy || requestingItemId !== null}
+                          data-testid="exchange-request"
+                        >
+                          Solicitar troca
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {item.exchangeStatus === 'TROCA_SOLICITADA' && (
+                    <p className="muted small order-item-exchange">
+                      Aguardando análise da loja.
+                    </p>
+                  )}
+                  {item.exchangeStatus === 'TROCA_AUTORIZADA' && (
+                    <div className="order-item-exchange">
+                      <p className="muted small">
+                        Troca autorizada. Envie o item e marque abaixo após a postagem.
+                      </p>
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--sm"
+                        onClick={() => markAsSent(item.id)}
+                        disabled={busy}
+                        data-testid="exchange-send"
+                      >
+                        Marcar item como enviado
+                      </button>
+                    </div>
+                  )}
+                  {item.exchangeStatus === 'ITEM_ENVIADO' && (
+                    <p className="muted small order-item-exchange">
+                      Item enviado. Aguardando confirmação de recebimento pela loja.
+                    </p>
+                  )}
+                  {item.exchangeStatus === 'ITEM_RECEBIDO' && (
+                    <p className="muted small order-item-exchange">
+                      Item recebido pela loja. Aguardando processamento da troca.
+                    </p>
+                  )}
+                  {item.exchangeStatus === 'TROCA_PROCESSADA' && (
+                    <p className="muted small order-item-exchange">Troca processada.</p>
+                  )}
+                  {item.exchangeStatus === 'TROCA_NEGADA' && (
+                    <p className="muted small order-item-exchange">Troca negada pela loja.</p>
+                  )}
                 </div>
               ))}
             </div>
@@ -153,8 +314,8 @@ export function OrderDetailPage() {
             <StatusBadge status={order.status} />
           </div>
           <p className="muted small">
-            O pagamento será validado pela operadora antes do envio. Baixa de estoque e transporte
-            entram nas próximas etapas.
+            O status é atualizado pela loja após a confirmação do pagamento, o despacho e a entrega.
+            Após a entrega, você pode solicitar a troca de um item nesta página.
           </p>
         </aside>
       </div>

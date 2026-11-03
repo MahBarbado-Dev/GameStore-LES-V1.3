@@ -1899,3 +1899,113 @@ h3 {
     align-items: stretch;
   }
 }
+
+.admin-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.admin-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.admin-exchange-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-exchange-receive {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-order-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.order-item-block {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.order-item-block:last-child {
+  border-bottom: none;
+}
+
+.order-item-block .order-item {
+  padding: 0;
+  border-bottom: none;
+}
+
+.order-item-exchange {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.order-item-block .order-item-exchange {
+  border-top: none;
+  padding-top: 0;
+}
+
+.order-item-exchange__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 460px;
+}
+
+.status-badge[data-status="EM_ABERTO"],
+.status-badge[data-status="PAGAMENTO_REALIZADO"] {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
+}
+
+.status-badge[data-status="EM_TRANSITO"] {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+.status-badge[data-status="TROCA_SOLICITADA"] {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
+}
+
+.status-badge[data-status="TROCA_AUTORIZADA"],
+.status-badge[data-status="ITEM_ENVIADO"],
+.status-badge[data-status="ITEM_RECEBIDO"] {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+.status-badge[data-status="TROCA_PROCESSADA"] {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.35);
+  color: #86efac;
+}
+
+.status-badge[data-status="TROCA_NEGADA"] {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}

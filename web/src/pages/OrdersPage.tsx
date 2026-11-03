@@ -48,6 +48,9 @@ export function OrdersPage() {
                 <span className="muted small">
                   {order.itemCount} item(ns) · {order.titles.join(', ')}
                 </span>
+                {order.exchangeCount > 0 && (
+                  <span className="tag tag--green">{order.exchangeCount} troca(s)</span>
+                )}
               </div>
               <StatusBadge status={order.status} />
               <strong>{formatBRL(order.totalCents)}</strong>

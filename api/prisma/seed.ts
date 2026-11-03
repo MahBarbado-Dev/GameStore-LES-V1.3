@@ -481,9 +481,143 @@ async function main() {
     }
   }
 
+  const demoYear = now.getUTCFullYear();
+  let demoSequence = historicalSequence;
+
+  const createDemoOrder = async (input: {
+    clientIndex: number;
+    status: string;
+    quantity: number;
+    productIndex: number;
+    createdAt: Date;
+  }) => {
+    const context = historyContexts[input.clientIndex];
+    const platform = platforms[input.productIndex % platforms.length];
+    const platformProducts = productsByPlatform.get(platform.slug);
+    if (!platformProducts || platformProducts.length === 0) {
+      throw new Error(`Nenhum produto cadastrado para ${platform.name}.`);
+    }
+    const product = platformProducts[input.productIndex % platformProducts.length];
+    const subtotalCents = product.priceCents * input.quantity;
+    const shippingCents = shippingCentsFor(context.address.state, input.quantity);
+    const totalCents = subtotalCents + shippingCents;
+    demoSequence += 1;
+
+    return prisma.order.create({
+      data: {
+        number: `PED-${demoYear}-${String(demoSequence).padStart(4, '0')}`,
+        userId: context.user.id,
+        status: input.status,
+        createdAt: input.createdAt,
+        subtotalCents,
+        shippingCents,
+        totalCents,
+        couponAppliedCents: 0,
+        cardsTotalCents: totalCents,
+        exchangeCouponCents: 0,
+        addressResidenceType: context.address.residenceType,
+        addressStreetType: context.address.streetType,
+        addressStreet: context.address.street,
+        addressNumber: context.address.number,
+        addressNeighborhood: context.address.neighborhood,
+        addressZipCode: context.address.zipCode,
+        addressCity: context.address.city,
+        addressState: context.address.state,
+        addressCountry: context.address.country,
+        addressNotes: context.address.notes,
+        items: {
+          create: [
+            {
+              productId: product.id,
+              title: product.title,
+              platformName: platform.name,
+              unitPriceCents: product.priceCents,
+              quantity: input.quantity,
+              totalCents: subtotalCents,
+            },
+          ],
+        },
+        cardPayments: {
+          create: [
+            {
+              brandName: context.card.brandName,
+              last4: context.card.last4,
+              printedName: context.card.printedName,
+              amountCents: totalCents,
+            },
+          ],
+        },
+      },
+    });
+  };
+
+  await createDemoOrder({
+    clientIndex: 0,
+    status: 'EM_ABERTO',
+    quantity: 1,
+    productIndex: 1,
+    createdAt: new Date(Date.UTC(demoYear, now.getUTCMonth(), now.getUTCDate(), 10, 0, 0)),
+  });
+  await createDemoOrder({
+    clientIndex: 1,
+    status: 'EM_ABERTO',
+    quantity: 2,
+    productIndex: 2,
+    createdAt: new Date(Date.UTC(demoYear, now.getUTCMonth(), Math.max(1, now.getUTCDate() - 1), 15, 0, 0)),
+  });
+
+  const deliveredItemsFor = async (userId: string, take: number) => {
+    const orders = await prisma.order.findMany({
+      where: { userId, status: 'ENTREGUE' },
+      orderBy: { createdAt: 'desc' },
+      take,
+      include: { items: { take: 1 } },
+    });
+    return orders.map((order) => order.items[0]).filter(Boolean);
+  };
+
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const anaItems = await deliveredItemsFor(historyContexts[0].user.id, 2);
+  const carlaItems = await deliveredItemsFor(historyContexts[1].user.id, 2);
+
+  if (anaItems[0]) {
+    await prisma.orderItem.update({
+      where: { id: anaItems[0].id },
+      data: {
+        exchangeStatus: 'TROCA_SOLICITADA',
+        exchangeReason: 'Caixa amassada na entrega.',
+        exchangeRequestedAt: daysAgo(2),
+        exchangeUpdatedAt: daysAgo(2),
+      },
+    });
+  }
+  if (carlaItems[0]) {
+    await prisma.orderItem.update({
+      where: { id: carlaItems[0].id },
+      data: {
+        exchangeStatus: 'TROCA_AUTORIZADA',
+        exchangeReason: 'O jogo não inicia.',
+        exchangeRequestedAt: daysAgo(4),
+        exchangeUpdatedAt: daysAgo(1),
+      },
+    });
+  }
+  if (carlaItems[1]) {
+    await prisma.orderItem.update({
+      where: { id: carlaItems[1].id },
+      data: {
+        exchangeStatus: 'ITEM_ENVIADO',
+        exchangeReason: 'Produto com defeito de fabricação.',
+        exchangeRequestedAt: daysAgo(6),
+        exchangeUpdatedAt: daysAgo(2),
+      },
+    });
+  }
+
   console.log(
     `Seed concluído: ${products.length} jogos, ${platforms.length} plataformas, 8 cupons e ${deliveredOrders + otherOrders} pedidos históricos (${deliveredOrders} ENTREGUES, ${otherOrders} em outros status).`,
   );
+  console.log('Demonstração de pedidos: 2 pedidos EM ABERTO e 3 trocas em andamento (ana.souza e carla.mendes).');
   console.log('Cliente: cliente@demo.com / Senha@123');
   console.log('Admin: admin@demo.com / Admin@123');
   console.log('Outros clientes: ana.souza@demo.com e carla.mendes@demo.com / Senha@123');

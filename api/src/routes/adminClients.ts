@@ -5,26 +5,11 @@ import { z } from 'zod';
 import { audit } from '../audit';
 import { ApiError } from '../errors';
 import { prisma } from '../prisma';
-import { clientSnapshot, nextClientCode } from '../services/clients';
+import { clientSnapshot, ensureUniqueClientFields, nextClientCode } from '../services/clients';
 import { validateNewCard } from '../services/orders';
-import {
-  adminCardSchema,
-  adminCardUpdateSchema,
-  clientAddressSchema,
-  clientCreateSchema,
-  clientUpdateSchema,
-  passwordResetSchema,
-} from '../validation';
+import { clientCreateSchema } from '../validation';
 
 export const adminClientsRouter = Router();
-
-type AddressType = 'RESIDENCIAL' | 'COBRANCA' | 'ENTREGA';
-
-const ADDRESS_TYPE_REQUIRED: Record<AddressType, string> = {
-  RESIDENCIAL: 'residencial',
-  COBRANCA: 'de cobrança',
-  ENTREGA: 'de entrega',
-};
 
 type AddressInput = {
   residenceType: string;
@@ -88,22 +73,6 @@ async function findClient(id: string) {
     throw new ApiError(404, 'Cliente não encontrado.');
   }
   return client;
-}
-
-async function ensureUniqueFields(email: string, cpf: string, ignoreId?: string) {
-  const clash = await prisma.user.findFirst({
-    where: {
-      OR: [{ email }, { cpf }],
-      ...(ignoreId ? { NOT: { id: ignoreId } } : {}),
-    },
-    select: { email: true, cpf: true },
-  });
-
-  if (!clash) return;
-  if (clash.email === email) {
-    throw new ApiError(409, 'Já existe um usuário cadastrado com este e-mail.');
-  }
-  throw new ApiError(409, 'Já existe um cliente cadastrado com este CPF.');
 }
 
 adminClientsRouter.get('/options', async (_req, res) => {
@@ -287,7 +256,7 @@ adminClientsRouter.get('/:id', async (req, res) => {
 
 adminClientsRouter.post('/', async (req, res) => {
   const data = clientCreateSchema.parse(req.body);
-  await ensureUniqueFields(data.email, data.cpf);
+  await ensureUniqueClientFields(prisma, data.email, data.cpf);
 
   const passwordHash = await bcrypt.hash(data.password, 10);
 
@@ -371,65 +340,6 @@ adminClientsRouter.post('/', async (req, res) => {
   }
 });
 
-adminClientsRouter.put('/:id', async (req, res) => {
-  const client = await findClient(req.params.id);
-  const data = clientUpdateSchema.parse(req.body);
-  await ensureUniqueFields(data.email, data.cpf, client.id);
-
-  try {
-    const updated = await prisma.user.update({
-      where: { id: client.id },
-      data: {
-        name: data.name,
-        email: data.email,
-        cpf: data.cpf,
-        gender: data.gender,
-        birthDate: data.birthDate,
-        phoneType: data.phoneType,
-        phoneArea: data.phoneArea,
-        phoneNumber: data.phoneNumber,
-        ranking: data.ranking,
-      },
-    });
-
-    await audit(prisma, {
-      userId: req.user!.id,
-      action: 'CLIENT_UPDATED',
-      entity: 'Client',
-      entityId: client.id,
-      before: clientSnapshot(client),
-      after: clientSnapshot(updated),
-    });
-
-    res.json({ client: clientSnapshot(updated) });
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw new ApiError(409, 'E-mail ou CPF já cadastrado para outro usuário.');
-    }
-    throw error;
-  }
-});
-
-adminClientsRouter.post('/:id/password', async (req, res) => {
-  const client = await findClient(req.params.id);
-  const data = passwordResetSchema.parse(req.body);
-
-  await prisma.user.update({
-    where: { id: client.id },
-    data: { passwordHash: await bcrypt.hash(data.password, 10) },
-  });
-
-  await audit(prisma, {
-    userId: req.user!.id,
-    action: 'CLIENT_PASSWORD_RESET',
-    entity: 'Client',
-    entityId: client.id,
-    after: { passwordChanged: true, changedAt: new Date() },
-  });
-
-  res.status(204).end();
-});
-
 adminClientsRouter.patch('/:id/inactivate', async (req, res) => {
   const client = await findClient(req.params.id);
   if (!client.active) {
@@ -479,211 +389,3 @@ adminClientsRouter.patch('/:id/reactivate', async (req, res) => {
   res.json({ client: clientSnapshot(updated) });
 });
 
-adminClientsRouter.post('/:id/addresses', async (req, res) => {
-  const client = await findClient(req.params.id);
-  const data = clientAddressSchema.parse(req.body);
-
-  const created = await prisma.address.create({
-    data: {
-      userId: client.id,
-      type: data.type,
-      label: data.label,
-      ...addressFields(data),
-    },
-  });
-
-  await audit(prisma, {
-    userId: req.user!.id,
-    action: 'CLIENT_ADDRESS_CREATED',
-    entity: 'Client',
-    entityId: client.id,
-    after: { addressId: created.id, type: created.type, label: created.label },
-  });
-
-  res.status(201).json({ address: created });
-});
-
-adminClientsRouter.put('/:id/addresses/:addressId', async (req, res) => {
-  const client = await findClient(req.params.id);
-  const address = await prisma.address.findUnique({ where: { id: req.params.addressId } });
-  if (!address || address.userId !== client.id) {
-    throw new ApiError(404, 'Endereço não encontrado para este cliente.');
-  }
-
-  const data = clientAddressSchema.parse(req.body);
-
-  if (address.type !== data.type) {
-    const sameType = await prisma.address.count({
-      where: { userId: client.id, type: address.type },
-    });
-    if (sameType <= 1) {
-      throw new ApiError(
-        409,
-        `O cliente deve manter pelo menos um endereço ${ADDRESS_TYPE_REQUIRED[address.type as AddressType]}.`,
-      );
-    }
-  }
-
-  const updated = await prisma.address.update({
-    where: { id: address.id },
-    data: { type: data.type, label: data.label, ...addressFields(data) },
-  });
-
-  await audit(prisma, {
-    userId: req.user!.id,
-    action: 'CLIENT_ADDRESS_UPDATED',
-    entity: 'Client',
-    entityId: client.id,
-    before: { addressId: address.id, type: address.type, label: address.label },
-    after: { addressId: updated.id, type: updated.type, label: updated.label },
-  });
-
-  res.json({ address: updated });
-});
-
-adminClientsRouter.delete('/:id/addresses/:addressId', async (req, res) => {
-  const client = await findClient(req.params.id);
-  const address = await prisma.address.findUnique({ where: { id: req.params.addressId } });
-  if (!address || address.userId !== client.id) {
-    throw new ApiError(404, 'Endereço não encontrado para este cliente.');
-  }
-
-  const sameType = await prisma.address.count({
-    where: { userId: client.id, type: address.type },
-  });
-  if (sameType <= 1) {
-    throw new ApiError(
-      409,
-      `O cliente deve manter pelo menos um endereço ${ADDRESS_TYPE_REQUIRED[address.type as AddressType]}.`,
-    );
-  }
-
-  await prisma.address.delete({ where: { id: address.id } });
-
-  await audit(prisma, {
-    userId: req.user!.id,
-    action: 'CLIENT_ADDRESS_DELETED',
-    entity: 'Client',
-    entityId: client.id,
-    before: { addressId: address.id, type: address.type, label: address.label },
-  });
-
-  res.status(204).end();
-});
-
-adminClientsRouter.post('/:id/cards', async (req, res) => {
-  const client = await findClient(req.params.id);
-  const data = adminCardSchema.parse(req.body);
-  const { brand, last4 } = await validateNewCard(prisma, data);
-
-  const cardCount = await prisma.card.count({ where: { userId: client.id } });
-  const preferred = data.preferred ?? cardCount === 0;
-
-  const created = await prisma.$transaction(async (tx) => {
-    if (preferred) {
-      await tx.card.updateMany({ where: { userId: client.id }, data: { preferred: false } });
-    }
-    return tx.card.create({
-      data: {
-        userId: client.id,
-        label: data.label?.trim() || `${brand.name} final ${last4}`,
-        brandId: brand.id,
-        last4,
-        printedName: data.printedName.trim().toUpperCase(),
-        preferred,
-      },
-    });
-  });
-
-  await audit(prisma, {
-    userId: req.user!.id,
-    action: 'CLIENT_CARD_CREATED',
-    entity: 'Client',
-    entityId: client.id,
-    after: { cardId: created.id, brand: brand.name, last4, preferred },
-  });
-
-  res.status(201).json({
-    card: {
-      id: created.id,
-      label: created.label,
-      brandId: brand.id,
-      brandName: brand.name,
-      last4,
-      printedName: created.printedName,
-      preferred: created.preferred,
-      createdAt: created.createdAt,
-    },
-  });
-});
-
-adminClientsRouter.patch('/:id/cards/:cardId', async (req, res) => {
-  const client = await findClient(req.params.id);
-  const card = await prisma.card.findUnique({
-    where: { id: req.params.cardId },
-    include: { brand: true },
-  });
-  if (!card || card.userId !== client.id) {
-    throw new ApiError(404, 'Cartão não encontrado para este cliente.');
-  }
-
-  const data = adminCardUpdateSchema.parse(req.body);
-
-  const updated = await prisma.$transaction(async (tx) => {
-    if (data.preferred) {
-      await tx.card.updateMany({
-        where: { userId: client.id, id: { not: card.id } },
-        data: { preferred: false },
-      });
-    }
-    return tx.card.update({
-      where: { id: card.id },
-      data: {
-        ...(data.label !== undefined ? { label: data.label } : {}),
-        ...(data.preferred !== undefined ? { preferred: data.preferred } : {}),
-      },
-    });
-  });
-
-  await audit(prisma, {
-    userId: req.user!.id,
-    action: 'CLIENT_CARD_UPDATED',
-    entity: 'Client',
-    entityId: client.id,
-    before: { cardId: card.id, label: card.label, preferred: card.preferred },
-    after: { cardId: updated.id, label: updated.label, preferred: updated.preferred },
-  });
-
-  res.json({
-    card: {
-      id: updated.id,
-      label: updated.label,
-      brandId: card.brand.id,
-      brandName: card.brand.name,
-      last4: updated.last4,
-      printedName: updated.printedName,
-      preferred: updated.preferred,
-      createdAt: updated.createdAt,
-    },
-  });
-});
-
-adminClientsRouter.delete('/:id/cards/:cardId', async (req, res) => {
-  const client = await findClient(req.params.id);
-  const card = await prisma.card.findUnique({ where: { id: req.params.cardId } });
-  if (!card || card.userId !== client.id) {
-    throw new ApiError(404, 'Cartão não encontrado para este cliente.');
-  }
-
-  await prisma.card.delete({ where: { id: card.id } });
-
-  await audit(prisma, {
-    userId: req.user!.id,
-    action: 'CLIENT_CARD_DELETED',
-    entity: 'Client',
-    entityId: client.id,
-    before: { cardId: card.id, label: card.label, last4: card.last4, preferred: card.preferred },
-  });
-
-  res.status(204).end();
-});

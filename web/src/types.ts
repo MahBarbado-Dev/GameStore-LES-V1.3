@@ -121,6 +121,15 @@ export type Quote = {
   state: string | null;
 };
 
+export type ExchangeStatus =
+  | 'NENHUMA'
+  | 'TROCA_SOLICITADA'
+  | 'TROCA_AUTORIZADA'
+  | 'TROCA_NEGADA'
+  | 'ITEM_ENVIADO'
+  | 'ITEM_RECEBIDO'
+  | 'TROCA_PROCESSADA';
+
 export type OrderItem = {
   id: string;
   productId: string;
@@ -129,6 +138,11 @@ export type OrderItem = {
   unitPriceCents: number;
   quantity: number;
   totalCents: number;
+  exchangeStatus: ExchangeStatus;
+  exchangeReason: string | null;
+  exchangeRequestedAt: string | null;
+  exchangeUpdatedAt: string | null;
+  exchangeRestocked: boolean;
 };
 
 export type CardPayment = {
@@ -165,6 +179,49 @@ export type OrderSummary = {
   totalCents: number;
   itemCount: number;
   titles: string[];
+  exchangeCount: number;
+};
+
+export type AdminOrderClient = {
+  id: string;
+  code: string;
+  name: string;
+  email: string;
+};
+
+export type AdminOrderSummary = {
+  id: string;
+  number: string;
+  status: string;
+  createdAt: string;
+  totalCents: number;
+  itemCount: number;
+  titles: string[];
+  exchangeCount: number;
+  client: AdminOrderClient;
+};
+
+export type AdminOrderDetail = Order & { client: AdminOrderClient };
+
+export type AdminExchangeItem = {
+  id: string;
+  title: string;
+  quantity: number;
+  totalCents: number;
+  exchangeStatus: ExchangeStatus;
+  exchangeReason: string | null;
+  exchangeRequestedAt: string | null;
+  exchangeUpdatedAt: string | null;
+  exchangeRestocked: boolean;
+};
+
+export type AdminExchangeOrder = {
+  orderId: string;
+  number: string;
+  orderStatus: string;
+  createdAt: string;
+  client: AdminOrderClient;
+  items: AdminExchangeItem[];
 };
 
 export type AdminClientSummary = {

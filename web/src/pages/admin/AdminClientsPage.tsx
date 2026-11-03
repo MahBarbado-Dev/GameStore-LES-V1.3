@@ -54,7 +54,7 @@ export function AdminClientsPage() {
         <div>
           <p className="eyebrow">Administração</p>
           <h1>Clientes</h1>
-          <p className="muted">Cadastre, consulte, altere e inative os clientes da GameStore.</p>
+          <p className="muted">Cadastre, consulte e ative ou inative os clientes da GameStore.</p>
         </div>
         <Link to="/admin/clientes/novo" className="btn btn--primary" data-testid="new-client-link">
           Novo cliente

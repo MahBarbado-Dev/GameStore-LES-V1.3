@@ -1,11 +1,18 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import { audit } from '../audit';
 import { prisma } from '../prisma';
 import { ApiError } from '../errors';
+import { clientSnapshot, ensureUniqueClientFields } from '../services/clients';
 import { validateNewCard } from '../services/orders';
-import { addressBaseSchema, cardBaseSchema, ownPasswordChangeSchema } from '../validation';
+import {
+  cardInputSchema,
+  cardUpdateSchema,
+  clientAddressSchema,
+  clientUpdateSchema,
+  ownPasswordChangeSchema,
+} from '../validation';
 
 export const profileRouter = Router();
 
@@ -15,13 +22,37 @@ const ADDRESS_TYPE_REQUIRED: Record<string, string> = {
   ENTREGA: 'de entrega',
 };
 
-const addressSchema = addressBaseSchema.extend({
-  label: z.string().trim().min(2, 'Informe um nome curto para o endereço.').max(40),
-});
+type AddressInput = {
+  residenceType: string;
+  streetType: string;
+  street: string;
+  number: string;
+  neighborhood: string;
+  zipCode: string;
+  city: string;
+  state: string;
+  country: string;
+  notes?: string | null;
+};
 
-const cardSchema = cardBaseSchema.extend({
-  label: z.string().trim().max(40).optional().or(z.literal('')),
-});
+function addressFields(input: AddressInput) {
+  return {
+    residenceType: input.residenceType,
+    streetType: input.streetType,
+    street: input.street,
+    number: input.number,
+    neighborhood: input.neighborhood,
+    zipCode: input.zipCode,
+    city: input.city,
+    state: input.state,
+    country: input.country,
+    notes: input.notes?.trim() ? input.notes.trim() : null,
+  };
+}
+
+function isUniqueViolation(error: unknown) {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+}
 
 profileRouter.get('/', async (req, res) => {
   const userId = req.user!.id;
@@ -79,11 +110,55 @@ profileRouter.get('/', async (req, res) => {
   });
 });
 
+profileRouter.put('/', async (req, res) => {
+  const userId = req.user!.id;
+  const data = clientUpdateSchema.parse(req.body);
+  const current = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  await ensureUniqueClientFields(prisma, data.email, data.cpf, userId);
+
+  try {
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        name: data.name,
+        email: data.email,
+        cpf: data.cpf,
+        gender: data.gender,
+        birthDate: data.birthDate,
+        phoneType: data.phoneType,
+        phoneArea: data.phoneArea,
+        phoneNumber: data.phoneNumber,
+      },
+    });
+
+    await audit(prisma, {
+      userId,
+      action: 'CLIENT_UPDATED',
+      entity: 'Client',
+      entityId: userId,
+      before: clientSnapshot(current),
+      after: clientSnapshot(updated),
+    });
+
+    res.json({ client: clientSnapshot(updated) });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new ApiError(409, 'E-mail ou CPF já cadastrado para outro usuário.');
+    }
+    throw error;
+  }
+});
+
 profileRouter.post('/addresses', async (req, res) => {
   const userId = req.user!.id;
-  const data = addressSchema.parse(req.body);
+  const data = clientAddressSchema.parse(req.body);
   const created = await prisma.address.create({
-    data: { ...data, notes: data.notes || null, type: 'ENTREGA', userId },
+    data: {
+      userId,
+      type: data.type,
+      label: data.label,
+      ...addressFields(data),
+    },
   });
   await audit(prisma, {
     userId,
@@ -95,9 +170,43 @@ profileRouter.post('/addresses', async (req, res) => {
   res.status(201).json({ address: created });
 });
 
+profileRouter.put('/addresses/:id', async (req, res) => {
+  const userId = req.user!.id;
+  const address = await prisma.address.findUnique({ where: { id: req.params.id } });
+  if (!address || address.userId !== userId) throw new ApiError(404, 'Endereço não encontrado.');
+
+  const data = clientAddressSchema.parse(req.body);
+
+  if (address.type !== data.type) {
+    const sameType = await prisma.address.count({ where: { userId, type: address.type } });
+    if (sameType <= 1) {
+      throw new ApiError(
+        409,
+        `Mantenha pelo menos um endereço ${ADDRESS_TYPE_REQUIRED[address.type] ?? 'de cada tipo'}.`,
+      );
+    }
+  }
+
+  const updated = await prisma.address.update({
+    where: { id: address.id },
+    data: { type: data.type, label: data.label, ...addressFields(data) },
+  });
+
+  await audit(prisma, {
+    userId,
+    action: 'ADDRESS_UPDATED',
+    entity: 'Address',
+    entityId: address.id,
+    before: address,
+    after: updated,
+  });
+
+  res.json({ address: updated });
+});
+
 profileRouter.post('/cards', async (req, res) => {
   const userId = req.user!.id;
-  const data = cardSchema.parse(req.body);
+  const data = cardInputSchema.parse(req.body);
   const { brand, last4 } = await validateNewCard(prisma, {
     brandId: data.brandId,
     number: data.number,
@@ -108,15 +217,21 @@ profileRouter.post('/cards', async (req, res) => {
   // O número completo e o CVV são validados e descartados; guardamos só a
   // bandeira, o nome impresso e os 4 últimos dígitos.
   const cardCount = await prisma.card.count({ where: { userId } });
-  const created = await prisma.card.create({
-    data: {
-      userId,
-      label: data.label?.trim() || `${brand.name} final ${last4}`,
-      brandId: brand.id,
-      last4,
-      printedName: data.printedName.trim().toUpperCase(),
-      preferred: cardCount === 0,
-    },
+  const preferred = data.preferred ?? cardCount === 0;
+  const created = await prisma.$transaction(async (tx) => {
+    if (preferred) {
+      await tx.card.updateMany({ where: { userId }, data: { preferred: false } });
+    }
+    return tx.card.create({
+      data: {
+        userId,
+        label: data.label?.trim() || `${brand.name} final ${last4}`,
+        brandId: brand.id,
+        last4,
+        printedName: data.printedName.trim().toUpperCase(),
+        preferred,
+      },
+    });
   });
   await audit(prisma, {
     userId,
@@ -134,6 +249,58 @@ profileRouter.post('/cards', async (req, res) => {
       last4: created.last4,
       printedName: created.printedName,
       preferred: created.preferred,
+    },
+  });
+});
+
+profileRouter.patch('/cards/:id', async (req, res) => {
+  const userId = req.user!.id;
+  const card = await prisma.card.findUnique({
+    where: { id: req.params.id },
+    include: { brand: true },
+  });
+  if (!card || card.userId !== userId) throw new ApiError(404, 'Cartão não encontrado.');
+
+  const data = cardUpdateSchema.parse(req.body);
+  if (data.preferred === false && card.preferred) {
+    throw new ApiError(400, 'Escolha outro cartão como preferencial.');
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    if (data.preferred) {
+      await tx.card.updateMany({
+        where: { userId, id: { not: card.id } },
+        data: { preferred: false },
+      });
+    }
+    return tx.card.update({
+      where: { id: card.id },
+      data: {
+        ...(data.label !== undefined ? { label: data.label } : {}),
+        ...(data.preferred !== undefined ? { preferred: data.preferred } : {}),
+      },
+    });
+  });
+
+  await audit(prisma, {
+    userId,
+    action: 'CARD_UPDATED',
+    entity: 'Card',
+    entityId: card.id,
+    before: { label: card.label, preferred: card.preferred },
+    after: { label: updated.label, preferred: updated.preferred },
+  });
+
+  res.json({
+    card: {
+      id: updated.id,
+      label: updated.label,
+      brandId: card.brand.id,
+      brandName: card.brand.name,
+      last4: updated.last4,
+      printedName: updated.printedName,
+      preferred: updated.preferred,
+      createdAt: updated.createdAt,
     },
   });
 });
@@ -196,7 +363,20 @@ profileRouter.delete('/cards/:id', async (req, res) => {
   const userId = req.user!.id;
   const card = await prisma.card.findUnique({ where: { id: req.params.id } });
   if (!card || card.userId !== userId) throw new ApiError(404, 'Cartão não encontrado.');
-  await prisma.card.delete({ where: { id: card.id } });
+
+  await prisma.$transaction(async (tx) => {
+    await tx.card.delete({ where: { id: card.id } });
+    if (card.preferred) {
+      const next = await tx.card.findFirst({
+        where: { userId },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (next) {
+        await tx.card.update({ where: { id: next.id }, data: { preferred: true } });
+      }
+    }
+  });
+
   await audit(prisma, {
     userId,
     action: 'CARD_DELETED',

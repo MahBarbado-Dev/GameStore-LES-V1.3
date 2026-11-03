@@ -1,6 +1,13 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { ApiError } from '../errors';
 
 type ClientDb = PrismaClient | Prisma.TransactionClient;
+
+type UniqueClientDb = {
+  user: {
+    findFirst(args: Prisma.UserFindFirstArgs): Promise<{ email: string; cpf: string | null } | null>;
+  };
+};
 
 export const CLIENT_CODE_PREFIX = 'CLI-';
 
@@ -35,6 +42,27 @@ export function formatPhone(user: {
       ? `${user.phoneNumber.slice(0, 5)}-${user.phoneNumber.slice(5)}`
       : `${user.phoneNumber.slice(0, 4)}-${user.phoneNumber.slice(4)}`;
   return `(${user.phoneArea}) ${number}`;
+}
+
+export async function ensureUniqueClientFields(
+  db: UniqueClientDb,
+  email: string,
+  cpf: string,
+  ignoreId?: string,
+) {
+  const clash = await db.user.findFirst({
+    where: {
+      OR: [{ email }, { cpf }],
+      ...(ignoreId ? { NOT: { id: ignoreId } } : {}),
+    },
+    select: { email: true, cpf: true },
+  });
+
+  if (!clash) return;
+  if (clash.email === email) {
+    throw new ApiError(409, 'Já existe um usuário cadastrado com este e-mail.');
+  }
+  throw new ApiError(409, 'Já existe um cliente cadastrado com este CPF.');
 }
 
 export async function nextClientCode(db: ClientDb): Promise<string> {

@@ -46,7 +46,7 @@ export interface CreateOrderInput {
   cards: CardLineInput[];
 }
 
-const orderInclude = {
+export const orderInclude = {
   items: true,
   cardPayments: true,
   couponUsages: { include: { coupon: true } },
@@ -426,6 +426,11 @@ export function serializeOrder(order: FullOrder) {
       unitPriceCents: item.unitPriceCents,
       quantity: item.quantity,
       totalCents: item.totalCents,
+      exchangeStatus: item.exchangeStatus,
+      exchangeReason: item.exchangeReason,
+      exchangeRequestedAt: item.exchangeRequestedAt,
+      exchangeUpdatedAt: item.exchangeUpdatedAt,
+      exchangeRestocked: item.exchangeRestocked,
     })),
     cardPayments: order.cardPayments.map((card) => ({
       id: card.id,
