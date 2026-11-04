@@ -39,8 +39,14 @@ Execute todos os comandos na **raiz do projeto**, onde fica o `package.json` pri
 **1. Clone o repositório e entre na pasta**
 
 ```bash
-git clone <URL_DO_REPOSITORIO>
-cd <NOME_DA_PASTA>
+git clone --branch etapa-5-chatbot-ia https://github.com/MahBarbado-Dev/GameStore-LES-V1.3.git
+cd GameStore-LES-V1.3
+```
+
+A entrega mais recente fica na branch **`etapa-5-chatbot-ia`**; a `main` contém até a Etapa 4. Se preferir baixar um `.zip` em vez de clonar, use o download dessa branch:
+
+```text
+https://github.com/MahBarbado-Dev/GameStore-LES-V1.3/archive/refs/heads/etapa-5-chatbot-ia.zip
 ```
 
 Se você recebeu o projeto em `.zip`, extraia e abra a pasta no terminal.
