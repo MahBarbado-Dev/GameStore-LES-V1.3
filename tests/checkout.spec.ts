@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   addToCart,
-  expectStatusProcessing,
+  expectStatusOpen,
   finalizeOrder,
   login,
   openCheckout,
@@ -34,7 +34,7 @@ test('Cenário 1 — múltiplos itens e ajuste de quantidade', async ({ page }) 
 
   const number = await finalizeOrder(page);
   expect(number).toMatch(/^PED-\d{4}-\d{4}$/);
-  await expectStatusProcessing(page);
+  await expectStatusOpen(page);
 
   const items = page.locator('.order-item');
   await expect(items).toHaveCount(2);
@@ -55,7 +55,7 @@ test('Cenário 2 — compra com endereço e cartão salvos', async ({ page }) =>
   await expect(page.getByTestId('card-amount')).toHaveValue('112,30');
 
   await finalizeOrder(page);
-  await expectStatusProcessing(page);
+  await expectStatusOpen(page);
   await expect(page.getByTestId('order-total')).toHaveText('R$ 112,30');
 
   const payment = page.locator('.payment-block').filter({ hasText: 'Cartões' });
@@ -92,7 +92,7 @@ test('Cenário 3 — novo endereço e novo cartão incorporados ao perfil', asyn
   await expect(page.getByTestId('card-amount')).toHaveValue('47,30');
 
   await finalizeOrder(page);
-  await expectStatusProcessing(page);
+  await expectStatusOpen(page);
   await expect(page.getByTestId('order-total')).toHaveText('R$ 47,30');
   await expect(page.locator('.panel').filter({ hasText: 'Entrega' })).toContainText('Rua das Gaivotas, 45');
   await expect(page.locator('.panel').filter({ hasText: 'Entrega' })).toContainText('Cabo Frio/RJ');
@@ -125,7 +125,7 @@ test('Cenário 4 — pagamento com múltiplos cartões (mínimo de R$ 10,00)', a
   await amounts.nth(0).fill('100,00');
   await amounts.nth(1).fill('254,70');
   await finalizeOrder(page);
-  await expectStatusProcessing(page);
+  await expectStatusOpen(page);
   await expect(page.getByTestId('order-total')).toHaveText('R$ 354,70');
 
   const payment = page.locator('.payment-block').filter({ hasText: 'Cartões' });
@@ -156,7 +156,7 @@ test('Cenário 5 — cupons com cartão abaixo de R$ 10,00 (RN0035)', async ({ p
   await useSavedCard(page, '4242');
   await expect(page.getByTestId('card-amount')).toHaveValue('7,30');
   await finalizeOrder(page);
-  await expectStatusProcessing(page);
+  await expectStatusOpen(page);
   await expect(page.getByTestId('order-total')).toHaveText('R$ 7,30');
 
   const payment = page.locator('.payment-block').filter({ hasText: 'Cartões' });
@@ -186,7 +186,7 @@ test('Cenário 6 — cupons excedentes geram cupom de troca (RN0036)', async ({ 
   await expect(page.getByTestId('finalize-order')).toBeEnabled();
 
   await finalizeOrder(page);
-  await expectStatusProcessing(page);
+  await expectStatusOpen(page);
   await expect(page.getByTestId('order-total')).toHaveText('R$ 0,00');
   await expect(page.locator('.payment-block').filter({ hasText: 'Cartões' })).toContainText(
     'Compra paga integralmente com cupons.',
@@ -202,15 +202,15 @@ test('Cenário 6 — cupons excedentes geram cupom de troca (RN0036)', async ({ 
   await expect(page.getByTestId('profile-coupon').filter({ hasText: code! })).toContainText('R$ 12,70');
 });
 
-test('Cenário 7 — pedidos registrados com status EM PROCESSAMENTO', async ({ page }) => {
+test('Cenário 7 — pedidos registrados com status EM ABERTO', async ({ page }) => {
   await page.goto('/orders');
   const rows = page.getByTestId('order-row');
   await expect(rows).toHaveCount(6);
   for (let i = 0; i < 6; i += 1) {
-    await expect(rows.nth(i).getByTestId('order-status')).toHaveText('EM PROCESSAMENTO');
+    await expect(rows.nth(i).getByTestId('order-status')).toHaveText('EM ABERTO');
   }
 
   await rows.first().click();
-  await expectStatusProcessing(page);
+  await expectStatusOpen(page);
   await expect(page.getByTestId('order-number')).toHaveText(/^PED-\d{4}-\d{4}$/);
 });

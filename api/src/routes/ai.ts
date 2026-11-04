@@ -3,11 +3,11 @@ import { env } from '../env';
 import { ApiError } from '../errors';
 import { prisma } from '../prisma';
 import {
+  buildChatRecommendations,
   buildSystemPrompt,
   historyTurns,
   loadOwnConversation,
   serializeMessage,
-  type StoredRecommendation,
 } from '../services/aiChat';
 import { generateText } from '../services/gemini';
 import { ensureModel, getModelInfo, getProfile, recommendForUser } from '../services/recommendation';
@@ -110,25 +110,30 @@ aiRouter.post('/chat', async (req, res) => {
   });
 
   try {
-    const { recommendations, profile, model } = await recommendForUser(req.user!.id, 4);
+    const { recommendations, profile, model } = await recommendForUser(req.user!.id, 10);
     const catalog = await prisma.product.findMany({
       where: { active: true, stock: { gt: 0 } },
       orderBy: { title: 'asc' },
-      include: { platform: { select: { name: true } } },
+      include: { platform: { select: { name: true, slug: true } } },
       take: 60,
     });
+
+    const catalogEntries = catalog.map((product) => ({
+      id: product.id,
+      title: product.title,
+      platformName: product.platform.name,
+      platformSlug: product.platform.slug,
+      genre: product.genre,
+      priceCents: product.priceCents,
+      coverColor: product.coverColor,
+      stock: product.stock,
+    }));
 
     const system = buildSystemPrompt({
       userName: req.user!.name,
       profile,
       recommendations,
-      catalog: catalog.map((product) => ({
-        title: product.title,
-        platformName: product.platform.name,
-        genre: product.genre,
-        priceCents: product.priceCents,
-        stock: product.stock,
-      })),
+      catalog: catalogEntries,
     });
 
     const turns = [
@@ -140,14 +145,12 @@ aiRouter.post('/chat', async (req, res) => {
 
     const answer = await generateText(system, turns);
 
-    const stored: StoredRecommendation[] = recommendations.map((item) => ({
-      id: item.id,
-      title: item.title,
-      platformName: item.platformName,
-      genre: item.genre,
-      priceCents: item.priceCents,
-      score: item.score,
-    }));
+    const stored = buildChatRecommendations({
+      answer: answer.text,
+      question: data.message,
+      catalog: catalogEntries,
+      recommendations,
+    });
 
     const assistantMessage = await prisma.aiMessage.create({
       data: {

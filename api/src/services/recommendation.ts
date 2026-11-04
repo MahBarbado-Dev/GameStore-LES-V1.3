@@ -86,6 +86,7 @@ export type Recommendation = {
   genre: string;
   priceCents: number;
   coverColor: string;
+  stock: number;
   score: number;
   reason: string;
 };
@@ -683,6 +684,7 @@ export async function recommendForUser(userId: string, limit = 5): Promise<{
       genre: product.genre,
       priceCents: product.priceCents,
       coverColor: product.coverColor,
+      stock: product.stock,
       score: displayScore(raw),
       reason: reasonFor(stats, product, context),
     })),

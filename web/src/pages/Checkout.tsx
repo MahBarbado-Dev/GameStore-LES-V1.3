@@ -858,7 +858,7 @@ export function Checkout() {
             {submitting ? 'Finalizando…' : 'Finalizar compra'}
           </button>
           <p className="muted small">
-            O pedido será registrado com status <strong>EM PROCESSAMENTO</strong>.
+            O pedido será registrado com status <strong>EM ABERTO</strong>.
           </p>
         </aside>
       </div>

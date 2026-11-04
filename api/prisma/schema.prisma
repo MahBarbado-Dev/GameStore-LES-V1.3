@@ -53,6 +53,7 @@ model Product {
   priceCents  Int
   stock       Int      @default(0)
   coverColor  String   @default("#1d4ed8")
+  coverImage  String?
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -166,7 +167,7 @@ model Order {
   id                  String   @id @default(cuid())
   number              String   @unique
   userId              String
-  status              String   @default("EM_PROCESSAMENTO")
+  status              String   @default("EM_ABERTO")
   subtotalCents       Int
   shippingCents       Int
   totalCents          Int

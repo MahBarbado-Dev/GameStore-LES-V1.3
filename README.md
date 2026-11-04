@@ -4,7 +4,7 @@ Projeto da disciplina **Laboratório de Engenharia de Software — 2º semestre 
 
 Entregas implementadas:
 
-- **Etapa 1 — Criação de Pedido:** carrinho, checkout, frete, cupons e registro do pedido com status `EM PROCESSAMENTO`.
+- **Etapa 1 — Criação de Pedido:** carrinho, checkout, frete, cupons e registro do pedido com status `EM ABERTO`.
 - **Etapa 2 — CRUD de Cliente:** administrador cadastra, consulta e ativa/inativa clientes; o próprio cliente edita dados, endereços e cartões em **Meu perfil**.
 - **Etapa 3 — Análise de Vendas:** histórico por categoria em gráfico de linhas, com filtro por intervalo de meses, agrupamento mensal, categorias selecionáveis e apenas pedidos `ENTREGUE`.
 - **Etapa 4 — Gestão de Pedidos e Trocas:** administrador avança o status do pedido e gerencia trocas item a item, com devolução opcional ao estoque; o cliente solicita a troca em **Meus pedidos**.
@@ -121,7 +121,7 @@ O seed cria 30 jogos (10 por plataforma, sendo 3 sem estoque e 6 novidades que n
 | RF0034 | Frete calculado por região + quantidade de itens |
 | RF0035 / RN0023 | Endereço do perfil ou novo endereço, com opção de incorporar ao perfil |
 | RF0036 / RF0037 | Cartões do perfil ou novo cartão, com opção de salvar; cupons de troca e promocionais |
-| RF0038 | Pedido finalizado com status `EM PROCESSAMENTO` |
+| RF0038 | Pedido finalizado com status `EM ABERTO` |
 | RN0031 | Estoque reservado ao adicionar ao carrinho, revalidado na finalização e baixado após o pedido |
 | RN0033 | No máximo um cupom promocional por compra |
 | RN0034 | Vários cartões por compra, mínimo de R$ 10,00 por cartão quando não há cupons |
@@ -223,7 +223,7 @@ A análise fica em **http://localhost:5173/admin/vendas** (Administração → *
 ### Critérios da atividade
 
 - A comparação é feita entre **categorias de produto**. Na GameStore, cada **plataforma** (Xbox, PlayStation e Nintendo Switch) é a categoria de produto.
-- Somente compras com status **`ENTREGUE`** entram no cálculo. Pedidos `EM_PROCESSAMENTO`, `EM_TRANSITO`, `PAGAMENTO_REALIZADO` e `CANCELADO` são ignorados.
+- Somente compras com status **`ENTREGUE`** entram no cálculo. Pedidos `EM_ABERTO`, `EM_TRANSITO`, `PAGAMENTO_REALIZADO` e `CANCELADO` são ignorados.
 - O eixo horizontal agrupa as vendas por **mês/ano**, do mês inicial ao mês final selecionados. Meses sem venda aparecem zerados (a linha fica em R$ 0,00).
 - A medida é o **valor total das vendas**: soma de preço × quantidade dos itens. O frete não é rateado entre categorias, pois não pertence a uma categoria específica.
 - O acesso ao gráfico é restrito ao **administrador**, tanto na rota web (`AdminRoute`) quanto na API (`requireAdmin`).
@@ -242,7 +242,7 @@ A análise fica em **http://localhost:5173/admin/vendas** (Administração → *
 O seed gera **221 pedidos históricos** de **junho/2025 a outubro/2026** (17 meses) para Ana, Carla e Bruno:
 
 - **153 pedidos `ENTREGUE`** — nove por mês (três de cada categoria), usados no gráfico;
-- **68 pedidos em outros status** — um de cada `EM_PROCESSAMENTO`, `EM_TRANSITO`, `PAGAMENTO_REALIZADO` e `CANCELADO` por mês (quatro por mês), para comprovar que o filtro de status funciona.
+- **68 pedidos em outros status** — um de cada `EM_ABERTO`, `EM_TRANSITO`, `PAGAMENTO_REALIZADO` e `CANCELADO` por mês (quatro por mês), para comprovar que o filtro de status funciona.
 
 O cliente demo (`cliente@demo.com`) **permanece sem pedidos no seed** para preservar os 7 cenários automatizados da Etapa 1, que esperam exatamente os 6 pedidos criados pelo próprio teste.
 
@@ -270,7 +270,7 @@ O comando **recria o banco** (`db:reset`) e executa os **15 cenários** (7 da Et
 | 4 | Múltiplos cartões | Tentativa de R$ 5,00 em um cartão é recusada (RN0034); depois R$ 100,00 + R$ 254,70 aprovados → **R$ 354,70** |
 | 5 | Cupom + cartão abaixo de R$ 10,00 | Cupom de troca de R$ 40,00 e cartão de **R$ 7,30** (RN0035); segundo cupom promocional recusado (RN0033) |
 | 6 | Cupons excedentes | R$ 40,00 + R$ 20,00 cobrem R$ 47,30 e geram cupom de troca de **R$ 12,70** (RN0036); terceiro cupom recusado |
-| 7 | Pedido registrado | Os 6 pedidos anteriores aparecem em “Meus pedidos” com status **EM PROCESSAMENTO** |
+| 7 | Pedido registrado | Os 6 pedidos anteriores aparecem em “Meus pedidos” com status **EM ABERTO** |
 
 O relatório HTML é gerado em `playwright-report/` (abra com `npx playwright show-report`).
 
@@ -301,12 +301,11 @@ A aba administrativa fica em **http://localhost:5173/admin/pedidos** (Administra
 
 | De | Para | Quem executa | Ação |
 | -- | ---- | ------------ | ---- |
-| `EM_ABERTO` | `EM_PROCESSAMENTO` | Admin | Iniciar processamento |
-| `EM_PROCESSAMENTO` | `PAGAMENTO_REALIZADO` | Admin | Confirmar pagamento |
+| `EM_ABERTO` | `PAGAMENTO_REALIZADO` | Admin | Confirmar pagamento |
 | `PAGAMENTO_REALIZADO` | `EM_TRANSITO` | Admin | Despachar pedido (RF0039; o requisito usa o nome “EM TRANSPORTE”) |
 | `EM_TRANSITO` | `ENTREGUE` | Admin | Confirmar entrega (RF0040) |
 
-O checkout continua criando o pedido em `EM_PROCESSAMENTO`, conforme RF0038. `EM_ABERTO` é aceito na gestão e o seed traz dois pedidos nesse estado para demonstração. `CANCELADO` permanece como status histórico do seed, sem transição administrativa nesta etapa.
+O checkout cria o pedido em `EM_ABERTO`, que é o único estado de espera do fluxo. `EM_ABERTO` e `EM_PROCESSAMENTO` representavam o mesmo momento e foram unificados; a migration converte pedidos antigos de `EM_PROCESSAMENTO` para `EM_ABERTO`. `CANCELADO` permanece como status histórico do seed, sem transição administrativa nesta etapa.
 
 As transições são validadas no servidor: pular etapas ou repetir uma transição responde **409**. A atualização usa comparação do status atual, evitando que dois administradores apliquem mudanças conflitantes.
 
@@ -436,14 +435,33 @@ A Etapa 5 **não adiciona novos testes automatizados**, conforme orientação da
 
 Recomendações fora do chat (e-mail, catálogo, outras telas), treinamento de um LLM próprio, ajuste fino na nuvem, múltiplos idiomas e comparação entre provedores de IA.
 
+## Capas dos jogos
+
+As capas ficam em `web/public/covers/` e são nomeadas pelo **código do jogo** (o mesmo exibido no catálogo e na área administrativa):
+
+```
+web/public/covers/
+  XB001.jpg     # Halo Infinite
+  PS001.png     # God of War Ragnarök
+  NS001.webp    # Super Mario Odyssey
+```
+
+- Extensões aceitas: `.jpg`, `.jpeg`, `.png`, `.webp` e `.avif`. Basta copiar o arquivo com o nome do código; a API confere qual extensão existe e devolve o caminho correto, mesmo que o banco guarde `.jpg`.
+- A migration `20261104120000_product_cover_image` já está aplicada e preenche `Product.coverImage` com `/covers/<código>.jpg`. **Não é preciso recriar o banco**: ao subir a API, as imagens encontradas passam a aparecer.
+- Se o arquivo não existir, o catálogo e o carrinho continuam mostrando a capa colorida gerada com o título do jogo, sem imagem quebrada.
+- A imagem também pode ser uma URL externa (`http`/`https`); nesse caso, se o link cair, a interface volta automaticamente para a capa colorida. Arquivos locais são a opção mais segura para a entrega.
+- Formato recomendado: retrato **3:4** (por exemplo 600 × 800 px), pois os cards usam essa proporção; imagens de outras proporções são recortadas para preencher o espaço.
+- Para um jogo novo criado pelo seed, o campo já é preenchido automaticamente; para cadastros manuais, basta informar `coverImage` no produto.
+
 ## Estrutura
 
 ```
 api/
   prisma/            schema, migrations e seed
   src/routes/        auth, catálogo, perfil, carrinho, checkout, pedidos, adminClients, adminOrders, adminSales e ai
-  src/services/      frete, cupons, carrinho, pedidos, clientes, orderStatus, recommendation, gemini e aiChat
+  src/services/      frete, cupons, carrinho, pedidos, clientes, orderStatus, recommendation, gemini, aiChat e covers
 web/
+  public/covers/     capas locais dos jogos, nomeadas pelo código do produto
   src/pages/         login, catálogo, carrinho, checkout, pedidos, perfil, recomendações e admin/ (clientes, pedidos e análise)
   src/components/    layout, capas, status, ícones, AdminRoute, AddressFields, SalesLineChart e ReservationNotice
 tests/               cenários Playwright das Etapas 1 e 3 e helpers

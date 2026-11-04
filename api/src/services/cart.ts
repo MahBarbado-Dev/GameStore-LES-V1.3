@@ -1,5 +1,6 @@
 import { audit } from '../audit';
 import { prisma } from '../prisma';
+import { resolveCoverImage } from './covers';
 
 export const CART_TTL_MINUTES = 20;
 export const CART_EXPIRED_MESSAGE =
@@ -98,6 +99,7 @@ export async function loadCart(userId: string) {
       platformSlug: item.product.platform.slug,
       priceCents: item.product.priceCents,
       coverColor: item.product.coverColor,
+      coverImage: resolveCoverImage(item.product.coverImage),
       quantity: item.quantity,
       stock,
       available: item.product.active && stock > 0,

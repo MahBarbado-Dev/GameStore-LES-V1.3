@@ -44,6 +44,6 @@ export async function finalizeOrder(page: Page) {
   return (await page.getByTestId('order-number').innerText()).trim();
 }
 
-export async function expectStatusProcessing(page: Page) {
-  await expect(page.getByTestId('order-status').first()).toHaveText('EM PROCESSAMENTO');
+export async function expectStatusOpen(page: Page) {
+  await expect(page.getByTestId('order-status').first()).toHaveText('EM ABERTO');
 }

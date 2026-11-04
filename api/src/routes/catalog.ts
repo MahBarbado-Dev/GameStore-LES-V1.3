@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../prisma';
 import { reservedQuantitiesByProduct } from '../services/cart';
+import { resolveCoverImage } from '../services/covers';
 
 export const catalogRouter = Router();
 
@@ -44,6 +45,7 @@ catalogRouter.get('/products', async (req, res) => {
       priceCents: product.priceCents,
       stock: Math.max(0, product.stock - (reserved.get(product.id) ?? 0)),
       coverColor: product.coverColor,
+      coverImage: resolveCoverImage(product.coverImage),
       platformName: product.platform.name,
       platformSlug: product.platform.slug,
     })),

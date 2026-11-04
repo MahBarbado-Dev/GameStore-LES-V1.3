@@ -130,7 +130,12 @@ export function Catalog() {
             const quantity = quantityOf(product);
             return (
               <article className="product-card" key={product.id} data-testid={`product-${product.code}`}>
-                <Cover title={product.title} platform={product.platformName} color={product.coverColor} />
+                <Cover
+                  title={product.title}
+                  platform={product.platformName}
+                  color={product.coverColor}
+                  image={product.coverImage}
+                />
                 <div className="product-card__body">
                   <span className="eyebrow">{product.platformName}</span>
                   <h3>{product.title}</h3>

@@ -279,7 +279,7 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
       data: {
         number,
         userId,
-        status: 'EM_PROCESSAMENTO',
+        status: 'EM_ABERTO',
         subtotalCents,
         shippingCents,
         totalCents,

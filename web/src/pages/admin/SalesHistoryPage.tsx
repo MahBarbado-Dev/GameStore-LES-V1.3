@@ -5,6 +5,13 @@ import type { Platform, SalesHistory } from '../../types';
 
 const PALETTE = ['#38bdf8', '#f472b6', '#fbbf24', '#34d399', '#a78bfa', '#fb7185'];
 
+// Cores de marca das plataformas, usadas nas linhas do gráfico e nos indicadores.
+const BRAND_COLORS: Record<string, string> = {
+  playstation: '#0070d1', // azul PlayStation
+  xbox: '#107c10', // verde Xbox
+  'nintendo-switch': '#e60012', // vermelho Nintendo
+};
+
 const MONTH_NAMES = [
   'Janeiro',
   'Fevereiro',
@@ -152,8 +159,20 @@ export function SalesHistoryPage() {
 
   const colors = useMemo(() => {
     const map: Record<string, string> = {};
-    (categories ?? []).forEach((category, index) => {
-      map[category.id] = PALETTE[index % PALETTE.length];
+    const taken = new Set<string>();
+    let paletteIndex = 0;
+    (categories ?? []).forEach((category) => {
+      const brand = BRAND_COLORS[category.slug];
+      if (brand) {
+        map[category.id] = brand;
+        taken.add(brand);
+        return;
+      }
+      while (taken.has(PALETTE[paletteIndex % PALETTE.length])) paletteIndex += 1;
+      const color = PALETTE[paletteIndex % PALETTE.length];
+      map[category.id] = color;
+      taken.add(color);
+      paletteIndex += 1;
     });
     return map;
   }, [categories]);

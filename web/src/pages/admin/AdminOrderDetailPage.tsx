@@ -5,8 +5,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import type { AdminOrderDetail, OrderItem } from '../../types';
 
 const NEXT_ACTIONS: Record<string, { status: string; label: string }[]> = {
-  EM_ABERTO: [{ status: 'EM_PROCESSAMENTO', label: 'Iniciar processamento' }],
-  EM_PROCESSAMENTO: [{ status: 'PAGAMENTO_REALIZADO', label: 'Confirmar pagamento' }],
+  EM_ABERTO: [{ status: 'PAGAMENTO_REALIZADO', label: 'Confirmar pagamento' }],
   PAGAMENTO_REALIZADO: [{ status: 'EM_TRANSITO', label: 'Despachar pedido' }],
   EM_TRANSITO: [{ status: 'ENTREGUE', label: 'Confirmar entrega' }],
 };
@@ -138,8 +137,7 @@ export function AdminOrderDetailPage() {
           <div>
             <h2>Status do pedido</h2>
             <p className="muted small">
-              O fluxo segue EM ABERTO → EM PROCESSAMENTO → PAGAMENTO REALIZADO → EM TRÂNSITO →
-              ENTREGUE.
+              O fluxo segue EM ABERTO → PAGAMENTO REALIZADO → EM TRÂNSITO → ENTREGUE.
             </p>
           </div>
         </header>

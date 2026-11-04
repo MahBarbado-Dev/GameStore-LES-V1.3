@@ -327,6 +327,7 @@ async function main() {
         priceCents: p.priceCents,
         stock: p.stock,
         coverColor: p.color,
+        coverImage: `/covers/${p.code}.jpg`,
         platformId: platformIds.get(p.platform)!,
       },
     });
@@ -381,7 +382,7 @@ async function main() {
     }),
   );
 
-  const OTHER_STATUSES = ['EM_PROCESSAMENTO', 'EM_TRANSITO', 'CANCELADO', 'PAGAMENTO_REALIZADO'];
+  const OTHER_STATUSES = ['EM_ABERTO', 'EM_TRANSITO', 'CANCELADO', 'PAGAMENTO_REALIZADO'];
   const HISTORY_START_YEAR = 2025;
   const HISTORY_START_MONTH_INDEX = 5; // junho/2025
   const SALES_PER_PLATFORM = 3;

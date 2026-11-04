@@ -22,6 +22,7 @@ export type Product = {
   priceCents: number;
   stock: number;
   coverColor: string;
+  coverImage: string | null;
   platformName: string;
   platformSlug: string;
 };
@@ -34,6 +35,7 @@ export type CartItem = {
   platformSlug: string;
   priceCents: number;
   coverColor: string;
+  coverImage: string | null;
   quantity: number;
   stock: number;
   available: boolean;
@@ -335,8 +337,23 @@ export type AiRecommendation = {
   genre: string;
   priceCents: number;
   coverColor: string;
+  stock: number;
   score: number;
   reason: string;
+};
+
+export type AiMessageRecommendation = {
+  id: string;
+  title: string;
+  platformName: string;
+  platformSlug?: string;
+  genre: string;
+  priceCents: number;
+  coverColor?: string;
+  stock?: number;
+  score: number;
+  reason?: string;
+  source?: 'MENTIONED' | 'RELATED';
 };
 
 export type AiProfile = {
@@ -368,7 +385,7 @@ export type AiMessage = {
   id: string;
   role: 'USER' | 'ASSISTANT';
   content: string;
-  recommendations: Omit<AiRecommendation, 'coverColor' | 'reason'>[];
+  recommendations: AiMessageRecommendation[];
   modelVersion: number | null;
   feedback: 'UTIL' | 'NAO_UTIL' | null;
   feedbackAt: string | null;

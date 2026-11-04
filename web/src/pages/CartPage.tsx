@@ -111,7 +111,13 @@ export function CartPage() {
         <div className="cart-list">
           {cart.items.map((item) => (
             <article className="cart-item" key={item.id} data-testid="cart-item">
-              <Cover title={item.title} platform={item.platformName} color={item.coverColor} size="thumb" />
+              <Cover
+                title={item.title}
+                platform={item.platformName}
+                color={item.coverColor}
+                image={item.coverImage}
+                size="thumb"
+              />
               <div className="cart-item__info">
                 <span className="eyebrow">{item.platformName}</span>
                 <h3>{item.title}</h3>

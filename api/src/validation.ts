@@ -150,7 +150,7 @@ export const ownPasswordChangeSchema = z
   .superRefine(refinePassword);
 
 export const orderStatusUpdateSchema = z.object({
-  status: z.enum(['EM_PROCESSAMENTO', 'PAGAMENTO_REALIZADO', 'EM_TRANSITO', 'ENTREGUE'], {
+  status: z.enum(['PAGAMENTO_REALIZADO', 'EM_TRANSITO', 'ENTREGUE'], {
     errorMap: () => ({ message: 'Status de pedido inválido.' }),
   }),
 });
@@ -181,7 +181,7 @@ export const exchangeAdminUpdateSchema = z
 export const orderListQuerySchema = z.object({
   q: z.string().trim().max(120).optional().default(''),
   status: z
-    .enum(['TODOS', 'EM_ABERTO', 'EM_PROCESSAMENTO', 'PAGAMENTO_REALIZADO', 'EM_TRANSITO', 'ENTREGUE', 'CANCELADO'])
+    .enum(['TODOS', 'EM_ABERTO', 'PAGAMENTO_REALIZADO', 'EM_TRANSITO', 'ENTREGUE', 'CANCELADO'])
     .optional()
     .default('TODOS'),
   page: z.coerce.number().int().min(1).optional().default(1),

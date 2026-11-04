@@ -2,7 +2,6 @@ import { ApiError } from '../errors';
 
 export const ORDER_STATUSES = [
   'EM_ABERTO',
-  'EM_PROCESSAMENTO',
   'PAGAMENTO_REALIZADO',
   'EM_TRANSITO',
   'ENTREGUE',
@@ -13,7 +12,6 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const ORDER_STATUS_LABELS: Record<string, string> = {
   EM_ABERTO: 'EM ABERTO',
-  EM_PROCESSAMENTO: 'EM PROCESSAMENTO',
   PAGAMENTO_REALIZADO: 'PAGAMENTO REALIZADO',
   EM_TRANSITO: 'EM TRÂNSITO',
   ENTREGUE: 'ENTREGUE',
@@ -21,8 +19,7 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
 };
 
 const ORDER_TRANSITIONS: Record<string, string[]> = {
-  EM_ABERTO: ['EM_PROCESSAMENTO'],
-  EM_PROCESSAMENTO: ['PAGAMENTO_REALIZADO'],
+  EM_ABERTO: ['PAGAMENTO_REALIZADO'],
   PAGAMENTO_REALIZADO: ['EM_TRANSITO'],
   EM_TRANSITO: ['ENTREGUE'],
   ENTREGUE: [],

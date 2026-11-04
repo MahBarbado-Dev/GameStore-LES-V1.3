@@ -10,7 +10,6 @@ type Tab = 'pedidos' | 'trocas';
 const ORDER_STATUS_OPTIONS = [
   { value: 'TODOS', label: 'Todos' },
   { value: 'EM_ABERTO', label: 'Em aberto' },
-  { value: 'EM_PROCESSAMENTO', label: 'Em processamento' },
   { value: 'PAGAMENTO_REALIZADO', label: 'Pagamento realizado' },
   { value: 'EM_TRANSITO', label: 'Em trânsito' },
   { value: 'ENTREGUE', label: 'Entregue' },
